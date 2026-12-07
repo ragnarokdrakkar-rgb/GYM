@@ -28,7 +28,7 @@ function validateBackupV18(backup){
       }
     }
   }
-  for(const key of ['pr','notes','bw','meas','gym','pain','cynotes','restplan','setcounts','swaps','extra_ex','hidden_ex','ex_ordernames','rep_prs','daylog','colors','custom_rest','tm531','v6settings','platePrefsV13']){
+  for(const key of ['pr','notes','bw','meas','gym','pain','cynotes','restplan','setcounts','swaps','extra_ex','hidden_ex','ex_ordernames','rep_prs','daylog','colors','custom_rest','tm531','v6settings','platePrefsV13','program50']){
     if(backup[key]!==undefined&&backup[key]!==null&&!obj(backup[key]))return bad('Polje '+key+' mora biti objekt.');
   }
   if(backup.default_rest!==undefined&&backup.default_rest!==null&&backup.default_rest!==''&&!numeric(backup.default_rest,30,600))return bad('Neveljaven privzeti počitek.');
@@ -101,6 +101,7 @@ function buildRestorePlanV18(backup,mode='replace'){
     for(const phase of ['cut','bulk','shared'])if(backup.daylists?.[phase])put(phase==='shared'?'wt_daylist_shared_v16':'wt_daylist_'+phase,backup.daylists[phase]);
     put(V6_KEYS.metaShared,backup.programMeta?.shared||backup.programMeta?.cut||backup.programMeta?.bulk);
     put(V6_KEYS.restLog,backup.restLog||[]);
+    if(backup.program50&&typeof backup.program50==='object'){if(typeof p50NormalizeV42==='function')p50NormalizeV42(backup.program50);put('wt_program50_v1',backup.program50);}
     let theme=backup.theme;if(theme==='"dark"'||theme==='"light"')theme=JSON.parse(theme);
     if(theme==='dark'||theme==='light')put(LS.theme,theme);
     if(backup.compact!==undefined)put('wt_compact',backup.compact?'1':'0');

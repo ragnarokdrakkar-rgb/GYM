@@ -256,7 +256,7 @@ test('Program day card: inactive day says Ne, a hidden/disabled exercise lowers 
 });
 
 // ---- Focus ------------------------------------------------------------------------------------------------------------
-function metaCtx(){const ctx=harness({esc:s=>String(s),fmt:n=>String(n).replace('.',',')});inner(ctx,'focusMeta');inner(ctx,'exerciseNoteV41');return ctx;}
+function metaCtx(){const ctx=harness({esc:s=>String(s),fmt:n=>String(n).replace('.',',')});inner(ctx,'focusMeta');inner(ctx,'exerciseNoteV41');inner(ctx,'p50LineV42');return ctx;}
 const fex=(over={})=>({target:4,item:{targetReps:'8-10'},last:{kg:47.5,reps:8},...over});
 
 test('Focus meta is ONE line: "Cilj <b>target</b> · Zadnjič kg × reps" with a previous entry, only the target without one',()=>{

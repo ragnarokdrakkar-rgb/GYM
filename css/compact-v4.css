@@ -539,3 +539,16 @@
 #cg-app [data-cg-swatch="grafit"] i:nth-child(1){background:#14161a}#cg-app [data-cg-swatch="grafit"] i:nth-child(2){background:#ff8a3d}#cg-app [data-cg-swatch="grafit"] i:nth-child(3){background:#34d27b}
 #cg-app [data-cg-swatch="modra"] i:nth-child(1){background:#0c1422}#cg-app [data-cg-swatch="modra"] i:nth-child(2){background:#2ed3c6}#cg-app [data-cg-swatch="modra"] i:nth-child(3){background:#3ddc84}
 #cg-app [data-cg-swatch="svetla"] i:nth-child(1){background:#f5f2ef}#cg-app [data-cg-swatch="svetla"] i:nth-child(2){background:#c81e2a}#cg-app [data-cg-swatch="svetla"] i:nth-child(3){background:#13843f}
+/* Step 21 (1.8.0): Program +50 — prescribed sets, set types, import mapping, lift history. */
+#cg-app .cg-settype{display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;margin-left:3px;border-radius:4px;font-style:normal;font-size:9px;font-weight:800;vertical-align:middle;background:var(--cg-raised);border:1px solid var(--cg-line2);color:var(--cg-muted);}
+#cg-app .cg-settype.test{border-color:var(--cg-partial);color:var(--cg-partial);}
+#cg-app .cg-settype.neg{border-color:var(--cg-dim);color:var(--cg-text);}
+#cg-app .cg-p50-line{margin:2px 0 6px;font-size:13px;color:var(--cg-muted);}
+#cg-app .cg-p50-line b{color:var(--cg-accent);font-weight:700;}
+#cg-app .cg-p50-test{margin:0 0 8px;font-size:12px;color:var(--cg-muted);}
+#cg-app .cg-p50-map{display:flex;flex-direction:column;gap:6px;margin:0 0 12px;padding:10px 12px;border-radius:12px;background:var(--cg-raised);border:1px solid var(--cg-line);}
+#cg-app .cg-p50-map span{display:flex;flex-direction:column;gap:2px;}
+#cg-app .cg-p50-map strong{font-size:15px;color:var(--cg-text);}
+#cg-app .cg-p50-map small{font-size:12px;color:var(--cg-muted);}
+#cg-app .cg-p50-hist{margin:4px 0;font-size:13px;color:var(--cg-text);}
+#cg-app .cg-p50-hist small{display:block;color:var(--cg-muted);}

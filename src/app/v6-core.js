@@ -81,7 +81,8 @@ async function duplicateProgramDayV6(di){const m=getProgramMetaV6();if(m.days.le
 
 /* target sets/reps from builder */
 const _nsfV5=nsf;
-nsf=function(di,ei,wk,exKey){return exerciseTargetSetsV19(PROG.days[di]?.ex?.[ei],wk,exKey);};
+// 1.8.0: read the user's roster (targetSets, Program +50 link), not the built-in default day.
+nsf=function(di,ei,wk,exKey){const roster=typeof getDayLists==='function'?getDayLists():null;const item=roster&&Array.isArray(roster[di])?roster[di][ei]:undefined;return exerciseTargetSetsV19(item||PROG.days[di]?.ex?.[ei],wk,exKey);};
 const _isExHiddenV5=isExHidden;
 isExHidden=function(exKey){const m=String(exKey).match(/^c\d+w\d+d(\d+)e(\d+)$/);if(m){const e=PROG.days[+m[1]]?.ex?.[+m[2]];if(e?.programDisabled)return true;}return _isExHiddenV5(exKey);};
 

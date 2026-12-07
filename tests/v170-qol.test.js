@@ -20,9 +20,10 @@ test('the last result becomes a suggestion only when it is a usable kg/reps pair
 
 test('the current set shows the suggestion as a grey placeholder (not required), and confirming uses it',()=>{
   const row=shell.slice(shell.indexOf('    if(i===cur){'),shell.indexOf('    const hint=valuesFor(e);'));
-  assert.match(row,/const v=valuesFor\(e\),sug=lastSuggestionV41\(e\.last\)/);
+  assert.match(row,/const v=valuesForSetV42\(e\),sug=setSuggestionV42\(e,i\)/);
   assert.match(row,/\$\{hint\?` placeholder="\$\{esc\(hint\)\}" data-suggested="1"`:' required'\}/,'a field with a suggestion is not required');
-  assert.match(shell,/const e=activeExercise\(\),v=withSuggestionV41\(valuesFor\(e\),lastSuggestionV41\(e\.last\)\);/);
+  assert.match(shell,/const e=activeExercise\(\),v0=valuesForSetV42\(e\),v=withSuggestionV41\(v0,setSuggestionV42\(e,v0\.index\)\);/);
+  assert.match(shell,/function setSuggestionV42\(e,i\)\{if\(e\.p50\)\{const st=e\.p50\.sets\[i\];return st\?\{kg:String\(st\.kg\),reps:String\(st\.reps\)\}:null;\}return lastSuggestionV41\(e\.last\);\}/,'Program +50 prescription first, else the last result');
   assert.match(shell,/compactStepValueV34\(input\.value!==''\?input\.value:\(input\.placeholder\|\|''\),/,'± starts from the suggestion');
   assert.match(css,/#cg-app \.cg-setrow2\.suggested input::placeholder\{color:var\(--cg-dim\);opacity:1;font-style:italic;\}/);
 });
@@ -50,7 +51,7 @@ test('workout summary: totals without warm-ups, comparison with the previous run
   assert.equal(JSON.stringify(d2.records),'[{"name":"Veslanje","kg":77.5,"prev":75}]');
   const first=sum({id:'x',dayIdx:3,dayName:'Noge',exercises:[ex('Počep',[[100,5]])]},[prev]);
   assert.equal(first.prev,null);assert.equal(JSON.stringify(first.records),'[]','no history = no record');
-  assert.match(shell,/if\(wasRunning&&!stRun\)\{const t=currentTimerV6\(\);if\(t\)stopT\(t\.key\);state\.focus=false;state\.openRow='';const rec=getSessions\(\)\[0\];if\(rec\)\{render\(\);workoutSummaryV41\(rec\);return;\}\}/);
+  assert.match(shell,/if\(wasRunning&&!stRun\)\{const t=currentTimerV6\(\);if\(t\)stopT\(t\.key\);state\.focus=false;state\.openRow='';const rec=getSessions\(\)\[0\];if\(rec\)\{const p50=applyP50AfterSessionV42\(rec\);render\(\);workoutSummaryV41\(rec,p50\);return;\}\}/);
   assert.match(shell,/<b>\$\{sign\(d\.prev\.dSets\)\}<\/b> \$\{serij\(Math\.abs\(d\.prev\.dSets\)\)\}, <b>\$\{sign\(d\.prev\.dTonnage\)\} kg<\/b> tonaže\./);
   assert.match(shell,/else if\(act==='summary-history'\)\{const date=b\.dataset\.summaryDate;/,'not data-date, which the calendar branch would catch first');
 });

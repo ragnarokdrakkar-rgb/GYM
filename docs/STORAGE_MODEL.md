@@ -240,6 +240,8 @@ const V6_KEYS={
   Each roster item may carry `from:{c,w}` (added mid-cycle: it counts only from that cycle+week on), `until:{c,w}` (last cycle+week it counts in; an exercise added during a workout as "samo ta trening" has `from` and `until` on the same week; see `exerciseValidForWeekV36` / `exerciseFromReachedV38` / `exerciseUntilPassedV38` in workout-model.js) and `sw:[{n,c,w}]` (name valid from that cycle+week, used by "Zamenjaj z drugo vajo"). Deleted days are marked `deleted:true` in `wt_program_meta_shared_v16` and keep their index.
 
 
+- `wt_program50_v1` — Program +50 state (1.8.0): `{version:1,programs,lifts,order,history,log}`. A roster item links to a lift with `p50:{lift:id}`; its set count, kg and reps come from the lift's next workout (`p50PlanV42` in workout-model.js), and finishing a workout advances the lift (`p50ApplySessionV42`, idempotent per session+lift, undo via `p50UndoLastV42`). Exported/restored as `program50`; cleared by a replace restore.
+
 ## 4. Profile, phase and misc single-value keys
 
 | Key | Purpose | Written by | In backup? |

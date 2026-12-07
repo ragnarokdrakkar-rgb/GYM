@@ -1,0 +1,104 @@
+'use strict';
+// 1.8.0 Program +50: import of a Program +50 backup (schema 3), prescribed sets
+// rounded to the gym's plates, the +50 / 5×5 / 5/3/1 progression rules, moving on
+// after a finished workout (idempotent), undo, set counts and backups. Synthetic data only.
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8');
+const model=read('src/app/workout-model.js'),shell=read('js/compact-shell.js'),backup=read('js/core/backup.js'),v6=read('src/app/v6-core.js');
+const core=model.slice(model.indexOf("const P50_KEY='wt_program50_v1';"));
+const J=x=>JSON.parse(JSON.stringify(x));
+function ctx(store={},extra={}){const c=vm.createContext({localStorage:{getItem:k=>k in store?store[k]:null,setItem:(k,v)=>{store[k]=String(v);}},commitStorageBatch:pairs=>{for(const [k,v] of pairs)store[k]=v;},getGym:()=>({bar:20,plates:[1.25,2.5,5,10,20,25]}),...extra});vm.runInContext(core,c);c.store=store;return c;}
+function p50Backup(over={}){
+  return {app:'Program +50',schemaVersion:3,unit:'kg',exerciseOrder:['bench','deadlift','dips'],
+    exercises:{
+      bench:{name:'Bench press',oneRm:100,trainingMax:90,loadMode:'barbell',barWeight:20,increment:2.5,category:'upper',programId:'plus50',nextWorkoutId:'p50_w1',maxLog:[{at:1,oneRm:100,note:'Začetni max'}]},
+      deadlift:{name:'Mrtvi dvig',oneRm:180,trainingMax:162.5,loadMode:'barbell',barWeight:20,increment:5,category:'lower',programId:'w531',nextWorkoutId:'w531_3'},
+      dips:{name:'Dips',oneRm:40,trainingMax:35,loadMode:'bodyweight',increment:2.5,category:'upper',programId:'moj',nextWorkoutId:'moj_w2'}},
+    programs:{moj:{name:'Moj program',kind:'custom',basis:'oneRm',workouts:[{id:'moj_w1',name:'A',sets:[{pct:50,reps:'8',type:'normal'}]},{id:'moj_w2',name:'B',sets:[{pct:60,reps:'6',type:'normal'},{pct:70,reps:'4+',type:'test'}]}]}},
+    sessions:[{exerciseId:'bench',status:'complete',completedAt:1700000000000,workoutName:'Trening 14',programName:'Program +50',outcome:'1RM ostane enak',sets:[{actualWeight:97.5,actualReps:3,done:true,type:'normal'}]},{exerciseId:'bench',status:'void',sets:[]}],
+    settings:{plates:[25,20,10,5,2.5,1.25]},...over};
+}
+
+test('a Program +50 backup imports lifts, own programs and finished workouts; wrong files are refused with a clear reason',()=>{
+  const c=ctx();const s=c.p50NormalizeV42(p50Backup());
+  assert.equal(JSON.stringify(s.order),'["bench","deadlift","dips"]');
+  assert.equal(s.lifts.bench.oneRm,100);assert.equal(s.lifts.deadlift.programId,'w531');assert.equal(s.lifts.deadlift.nextWorkoutId,'w531_3');
+  assert.equal(s.lifts.dips.loadMode,'bodyweight');assert.equal(s.lifts.dips.barWeight,0);assert.equal(s.programs.moj.workouts[1].sets[1].type,'test');
+  assert.equal(s.history.length,1,'only completed workouts');assert.equal(s.history[0].sets[0].kg,97.5);
+  assert.equal(Object.keys(s.programs).filter(k=>['plus50','linear5','w531'].includes(k)).length,3,'built-ins always present');
+  assert.equal(s.programs.plus50.workouts.length,14);assert.equal(s.programs.plus50.workouts[4].sets[3].type,'test');
+  assert.throws(()=>c.p50NormalizeV42(p50Backup({unit:'lb'})),/samo kilograme/);
+  assert.throws(()=>c.p50NormalizeV42({lifts:{a:{}}}),/stara varnostna kopija \(V2\)/);
+  assert.throws(()=>c.p50NormalizeV42({schemaVersion:7,sets:{}}),/ni varnostna kopija Program \+50/);
+  assert.throws(()=>c.p50NormalizeV42({schemaVersion:3,exercises:{}}),/nima nobene vaje/);
+  const again=c.p50NormalizeV42(J(s));assert.equal(JSON.stringify(again.lifts),JSON.stringify(s.lifts),'our own stored state round-trips');
+});
+
+test('prescribed sets: % of 1RM (or TM) rounded to loads buildable with the gym plates; test reps are left to the user',()=>{
+  const c=ctx({wt_program50_v1:JSON.stringify(ctx().p50NormalizeV42(p50Backup()))});
+  const bench=c.p50PlanV42({p50:{lift:'bench'}});
+  assert.equal(bench.total,14);assert.equal(bench.index,0);assert.equal(bench.workout.name,'Trening 1');
+  assert.equal(JSON.stringify(bench.sets.map(s=>[s.kg,s.reps,s.type])),'[[77.5,"6","normal"],[82.5,"5","normal"],[82.5,"5","normal"],[85,"4","normal"],[85,"4","normal"]]');
+  const dl=c.p50PlanV42({p50:{lift:'deadlift'}});assert.equal(dl.basis,162.5,'5/3/1 works from the training max');
+  assert.equal(JSON.stringify(dl.sets.map(s=>[s.kg,s.reps,s.type])),'[[122.5,"5","normal"],[137.5,"3","normal"],[155,"","test"]]');
+  const dips=c.p50PlanV42({p50:{lift:'dips'}});assert.equal(JSON.stringify(dips.sets.map(s=>s.kg)),'[23.75,27.5]','belt load: no bar, one side, nearest 1,25 kg step (24 → 23,75)');
+  const lift={loadMode:'barbell',barWeight:20};
+  assert.equal(c.p50RoundAvailableV42(79.825,lift,[1.25,2.5,5,10,20,25]),80);
+  assert.equal(c.p50RoundAvailableV42(79.825,lift,[2.5,5,10,20,25]),80);
+  assert.equal(c.p50RoundAvailableV42(81,lift,[2.5,5,10,20,25]),80,'nearest buildable with 2,5 kg as the smallest plate');
+  assert.equal(c.p50RoundAvailableV42(15,lift,[1.25]),20,'never below the empty bar');
+  assert.equal(c.p50PlanV42({p50:{lift:'nope'}}),null);assert.equal(c.p50PlanV42({}),null);
+});
+
+test('progression rules match Program +50: +50 test set, 5×5 at the end of the cycle, 5/3/1 TM after week 4',()=>{
+  const c=ctx();const s=c.p50NormalizeV42(p50Backup()),plates=[1.25,2.5,5,10,20,25];
+  const p=s.programs.plus50,b=s.lifts.bench,row=(reps,done=true)=>({kg:'90',reps:String(reps),done});
+  const t5=i=>[row(6),row(5),row(5),i];
+  assert.equal(c.p50ProgressionV42(b,p,4,t5(row(7)),s,plates).oneRm,105);
+  assert.equal(c.p50ProgressionV42(b,p,4,t5(row(5)),s,plates).oneRm,102.5);
+  assert.equal(c.p50ProgressionV42(b,p,4,t5(row(3)),s,plates).oneRm,100);
+  assert.equal(c.p50ProgressionV42(b,p,4,t5(row(1)),s,plates).oneRm,97.5);
+  const skipped=c.p50ProgressionV42(b,p,4,t5(row(8,false)),s,plates);assert.equal(skipped.oneRm,100);assert.match(skipped.label,/Test serija ni opravljena/);
+  assert.equal(c.p50ProgressionV42(b,p,0,[row(6),row(5)],s,plates).label,'Brez spremembe maxa','no test set, no change');
+  const l5=s.programs.linear5,ok=Array.from({length:5},()=>row(5)),fail=[row(5),row(5),row(4),row(5),row(5)];
+  assert.equal(c.p50ProgressionV42(b,l5,7,ok,s,plates).oneRm,102.5);assert.equal(c.p50ProgressionV42(b,l5,7,fail,s,plates).oneRm,100);assert.equal(c.p50ProgressionV42(b,l5,3,ok,s,plates).oneRm,100,'only after the last workout');
+  const w=s.programs.w531,d=s.lifts.deadlift;
+  const week4=c.p50ProgressionV42(d,w,3,[row(5),row(5),row(5)],s,plates);assert.equal(week4.trainingMax,167.5,'lower body +5');assert.equal(week4.cycleCompleted,true);
+  const missed={...s,log:[{liftId:'deadlift',programId:'w531',amrap:[{weight:150,reps:2,min:5}]}]};
+  assert.equal(c.p50ProgressionV42(d,w,3,[row(5),row(5),row(5)],missed,plates).trainingMax,147.5,'an AMRAP below its minimum: TM −10 % (146,25 → 147,5 in 2,5 kg steps)');
+  assert.equal(c.p50ProgressionV42(d,w,1,[row(3),row(3),row(6)],s,plates).trainingMax,162.5,'TM moves only after week 4');
+});
+
+function record(over={}){return {id:'sess_1',dayIdx:0,exercises:[{name:'Barbell bench press',rosterId:'r_bench',sets:[{kg:'77.5',reps:'6',done:true,type:'work'},{kg:'82.5',reps:'5',done:true,type:'work'}]},{name:'Curl',rosterId:'r_curl',sets:[{kg:'20',reps:'10',done:true}]}],...over};}
+test('finishing a workout moves each linked lift one workout on, once per session, and undo restores it',()=>{
+  const store={wt_program50_v1:JSON.stringify(ctx().p50NormalizeV42(p50Backup()))};const c=ctx(store);
+  const lists={0:[{id:'r_bench',n0:'Barbell bench press',p50:{lift:'bench'}},{id:'r_curl',n0:'Curl'}]};
+  const r=c.p50ApplySessionV42(record(),lists,[1.25,2.5,5,10,20,25]);
+  assert.equal(r.changes.length,1);assert.equal(r.changes[0].from,'Trening 1 (1/14)');assert.equal(r.changes[0].to,'Trening 2');
+  assert.equal(r.state.lifts.bench.nextWorkoutId,'p50_w2');assert.equal(r.state.log.length,1);assert.equal(r.state.history.length,2);
+  assert.equal(JSON.parse(store.wt_program50_v1).lifts.bench.nextWorkoutId,'p50_w1','nothing is written until the caller saves');
+  c.p50SaveV42(r.state);
+  assert.equal(c.p50ApplySessionV42(record(),lists).changes.length,0,'the same session never counts twice');
+  assert.equal(c.p50ApplySessionV42(record({id:'sess_2',exercises:[{name:'Barbell bench press',rosterId:'r_bench',sets:[{kg:'80',reps:'6',done:false}]}]}),lists).changes.length,0,'no done set = no move');
+  const st=c.p50CloneV42();const e=c.p50UndoLastV42(st,'bench');assert.equal(e.sessionId,'sess_1');assert.equal(st.lifts.bench.nextWorkoutId,'p50_w1');assert.equal(st.log.length,0);
+  assert.throws(()=>c.p50UndoLastV42(st,'bench'),/ni zabeleženega napredka/);
+});
+
+test('set count of a linked exercise = sets of its next workout; set counts follow the user roster, not the built-in day',()=>{
+  const store={wt_program50_v1:JSON.stringify(ctx().p50NormalizeV42(p50Backup()))};
+  const c=ctx(store,{getExtraSets:()=>0});vm.runInContext(model.slice(model.indexOf('function exerciseTargetSetsV19('),model.indexOf('function nsf(')),c);
+  assert.equal(c.exerciseTargetSetsV19({p50:{lift:'bench'},targetSets:3},{sA:4}),5);
+  assert.equal(c.exerciseTargetSetsV19({p50:{lift:'deadlift'}},{sA:4}),3);
+  assert.equal(c.exerciseTargetSetsV19({targetSets:2},{sA:4}),2);
+  assert.match(v6,/nsf=function\(di,ei,wk,exKey\)\{const roster=typeof getDayLists==='function'\?getDayLists\(\):null;const item=roster&&Array\.isArray\(roster\[di\]\)\?roster\[di\]\[ei\]:undefined;return exerciseTargetSetsV19\(item\|\|PROG\.days\[di\]\?\.ex\?\.\[ei\],wk,exKey\);\};/);
+});
+
+test('backups carry Program +50, a replace restore writes or clears it, and the workout screen uses the prescription',()=>{
+  assert.match(read('src/app/analytics-tools.js'),/program50:JSON\.parse\(localStorage\.getItem\('wt_program50_v1'\)\|\|'null'\),/);
+  assert.match(backup,/'platePrefsV13','program50'\]\)\{/);
+  assert.match(backup,/if\(backup\.program50&&typeof backup\.program50==='object'\)\{if\(typeof p50NormalizeV42==='function'\)p50NormalizeV42\(backup\.program50\);put\('wt_program50_v1',backup\.program50\);\}/);
+  assert.match(read('src/app/gym-session-core.js'),/const MANAGED_LOCAL_KEYS=\[\.\.\.Object\.values\(LS\),'wt_program50_v1',/);
+  assert.match(shell,/rows:saved,pending,last,rest:restForEx\(item\.id,name,item\.r\|\|90\),p50:item\.p50\?p50PlanV42\(item\):null\};/);
+  assert.match(shell,/return row\.carried&&!row\.manual\?\{\.\.\.v,kg:'',reps:''\}:v;/,'a value carried from the previous set never hides the prescribed weight');
+  assert.match(shell,/if\(rec\)\{const p50=applyP50AfterSessionV42\(rec\);render\(\);workoutSummaryV41\(rec,p50\);return;\}/);
+});

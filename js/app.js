@@ -158,8 +158,8 @@ function setExtraSets(exKey,val){const sc=getSetCounts();sc[exKey]=val;saveSetCo
 
 // Cards, day checkmarks and saved sessions must use the same target.
 function exerciseTargetSetsV19(item,wk,key){
-  const manual=Number(item?.targetSets);
-  const base=item?.progMode==='531'?3:manual>0
+  const manual=Number(item?.targetSets),p50=item?.p50&&typeof p50PlanV42==='function'?p50PlanV42(item):null;
+  const base=p50?p50.sets.length:item?.progMode==='531'?3:manual>0
     ?(wk?.dl?Math.min(3,manual):manual)
     :wk?.dl?3:(Number(item?.m?wk?.sM:wk?.sA)||4);
   return Math.max(1,Math.round(base)+(Math.trunc(Number(getExtraSets(key)))||0));
@@ -472,6 +472,165 @@ function updateTabColors(){
   });
 }
 
+
+// === Program +50 (1.8.0) =====================================================
+// Per-lift strength programs imported from the "Program +50" app and run here.
+// A lift has a 1RM / training max, a program and a pointer to its next workout.
+// A roster exercise linked with item.p50={lift:id} gets its sets (count, kg,
+// reps, type) from that workout; when a workout with that exercise is finished,
+// the program moves on and a test set adjusts the 1RM with the +50 rule.
+// Storage: wt_program50_v1 (in every backup). Rules ported from Program +50
+// 4.5.0 (model.js: plus50Delta, progressionFor, w531Outcome, roundAvailable).
+const P50_KEY='wt_program50_v1';
+function p50BuiltinsV42(){
+  const set=(id,[pct,reps,type],i)=>({id:id+'_s'+(i+1),pct,reps,type});
+  const plus50=[
+    [[77.5,'6','normal'],[82.5,'5','normal'],[82.5,'5','normal'],[85,'4','normal'],[85,'4','normal']],
+    [[85,'3','normal'],[85,'3','normal'],[92.5,'2','normal'],[92.5,'2','normal'],[102.5,'1','negative']],
+    [[80,'6','normal'],[85,'5','normal'],[85,'5','normal'],[87.5,'4','normal'],[87.5,'4','normal']],
+    [[87.5,'3','normal'],[87.5,'3','normal'],[95,'2','normal'],[95,'2','normal'],[105,'1','negative']],
+    [[82.5,'6','normal'],[85,'5','normal'],[85,'5','normal'],[90,'2–4','test']],
+    [[90,'3','normal'],[90,'3','normal'],[97.5,'2','normal'],[97.5,'2','normal'],[107.5,'1','negative']],
+    [[85,'5','normal'],[85,'5','normal'],[92.5,'3','normal'],[92.5,'3','normal'],[92.5,'2–4','test']],
+    [[92.5,'3','normal'],[92.5,'3','normal'],[100,'1','normal'],[100,'1','normal'],[110,'1','negative']],
+    [[85,'5','normal'],[85,'5','normal'],[95,'3','normal'],[95,'3','normal'],[95,'2–4','test']],
+    [[95,'3','normal'],[95,'3','normal'],[102.5,'2','normal'],[102.5,'2','normal'],[107.5,'1','normal']],
+    [[87.5,'5','normal'],[87.5,'5','normal'],[97.5,'3','normal'],[97.5,'3','normal'],[97.5,'2–4','test']],
+    [[95,'3','normal'],[95,'3','normal'],[102.5,'2','normal'],[102.5,'2','normal'],[110,'1','normal']],
+    [[90,'5','normal'],[100,'3','normal'],[100,'3','normal'],[107.5,'2','normal'],[107.5,'2','normal']],
+    [[97.5,'3','normal'],[105,'2','normal'],[107.5,'1','normal']]
+  ];
+  const linear5=Array.from({length:8},(_,i)=>({id:'l5_w'+(i+1),name:'Trening '+(i+1),sets:Array.from({length:5},(_,j)=>({id:'l5_w'+(i+1)+'_s'+(j+1),pct:70+2.5*i,reps:'5',type:i===7&&j===4?'test':'normal'}))}));
+  const w531=[['w531_1','Teden 1 · 5',[[65,'5','normal'],[75,'5','normal'],[85,'5+','test']]],['w531_2','Teden 2 · 3',[[70,'3','normal'],[80,'3','normal'],[90,'3+','test']]],['w531_3','Teden 3 · 5/3/1',[[75,'5','normal'],[85,'3','normal'],[95,'1+','test']]],['w531_4','Teden 4 · razbremenitev',[[40,'5','normal'],[50,'5','normal'],[60,'5','normal']]]]
+    .map(([id,name,sets])=>({id,name,sets:sets.map((s,i)=>set(id,s,i))}));
+  return {
+    plus50:{id:'plus50',name:'Program +50 · 14 treningov',builtin:true,kind:'plus50',basis:'oneRm',workouts:plus50.map((sets,i)=>({id:'p50_w'+(i+1),name:'Trening '+(i+1),sets:sets.map((s,j)=>set('p50_w'+(i+1),s,j))}))},
+    linear5:{id:'linear5',name:'5×5 · 8 treningov',builtin:true,kind:'linear5',basis:'oneRm',workouts:linear5},
+    w531:{id:'w531',name:'5/3/1 · 4 tedni',builtin:true,kind:'w531',basis:'trainingMax',workouts:w531}
+  };
+}
+function p50NumV42(v,fb=0){const n=Number(v);return Number.isFinite(n)?n:fb;}
+function p50TextV42(v,max){return String(v??'').replace(/[<>\u0000-\u001f]/g,'').slice(0,max);}
+function p50RoundLoadV42(value,step){return Math.max(0,Math.round(p50NumV42(value)/step)*step);}
+// Normalise a Program +50 backup (schemaVersion 3, app "Program +50") or our own
+// stored state into {version:1,programs,lifts,order,history,log}. Throws on bad input.
+function p50NormalizeV42(raw){
+  if(!raw||typeof raw!=='object'||Array.isArray(raw))throw new Error('Datoteka ni varnostna kopija Program +50.');
+  const own=raw.version===1&&raw.lifts&&typeof raw.lifts==='object';
+  if(!own&&!(p50NumV42(raw.schemaVersion)===3&&raw.exercises&&typeof raw.exercises==='object')){
+    if(raw.lifts&&!raw.exercises)throw new Error('To je stara varnostna kopija (V2). V aplikaciji Program +50 jo najprej uvozi in izvozi znova.');
+    throw new Error('Datoteka ni varnostna kopija Program +50 (pričakovana shema 3).');
+  }
+  if(!own&&raw.unit==='lb')throw new Error('Uvoz podpira samo kilograme (kg). V Program +50 preklopi enoto na kg in izvozi znova.');
+  const types=['normal','negative','test'];
+  const programs=p50BuiltinsV42();
+  Object.entries(raw.programs||{}).slice(0,50).forEach(([id,p])=>{
+    if(programs[id]||!p||typeof p!=='object'||!Array.isArray(p.workouts))return;
+    const workouts=p.workouts.slice(0,100).map((w,i)=>({id:p50TextV42(w&&w.id||id+'_w'+(i+1),80),name:p50TextV42(w&&w.name||'Trening '+(i+1),80),
+      sets:(Array.isArray(w&&w.sets)?w.sets:[]).slice(0,30).map((s,j)=>({id:p50TextV42(s&&s.id||id+'_w'+(i+1)+'_s'+(j+1),80),pct:Math.min(200,Math.max(0,p50NumV42(s&&s.pct))),reps:p50TextV42(s&&s.reps!=null?s.reps:'5',12),type:types.includes(s&&s.type)?s.type:'normal'}))}))
+      .filter(w=>w.sets.length);
+    if(workouts.length)programs[p50TextV42(id,80)]={id:p50TextV42(id,80),name:p50TextV42(p.name||'Program',80),builtin:false,kind:['plus50','linear5','w531','custom'].includes(p.kind)?p.kind:'custom',basis:p.basis==='trainingMax'?'trainingMax':'oneRm',workouts};
+  });
+  const src=own?raw.lifts:raw.exercises,order=(Array.isArray(own?raw.order:raw.exerciseOrder)?(own?raw.order:raw.exerciseOrder):Object.keys(src)).filter(id=>src[id]).slice(0,100);
+  const lifts={};
+  order.forEach(rawId=>{
+    const x=src[rawId];if(!x||typeof x!=='object')return;const id=p50TextV42(rawId,80);if(!id)return;
+    const name=p50TextV42(x.name||'Vaja',80),programId=programs[x.programId]?x.programId:'plus50',program=programs[programId];
+    const loadMode=['barbell','bodyweight','machine'].includes(x.loadMode)?x.loadMode:/(^|\s)(dip|dips|zgib|zgibi|pull[ -]?up|chin[ -]?up)/i.test(name)?'bodyweight':'barbell';
+    const oneRm=Math.min(2000,Math.max(0,p50NumV42(x.oneRm,100)));
+    lifts[id]={id,name,oneRm,trainingMax:Math.min(2000,Math.max(0,p50NumV42(x.trainingMax,p50RoundLoadV42(oneRm*0.9,2.5)))),loadMode,
+      barWeight:loadMode==='barbell'?Math.min(100,Math.max(0,p50NumV42(x.barWeight,20))):0,increment:Math.min(50,Math.max(0.25,p50NumV42(x.increment,x.category==='lower'?5:2.5))),
+      category:x.category==='lower'?'lower':'upper',programId,nextWorkoutId:program.workouts.some(w=>w.id===x.nextWorkoutId)?x.nextWorkoutId:program.workouts[0].id,
+      maxLog:(Array.isArray(x.maxLog)?x.maxLog:[]).slice(-500).map(z=>({at:p50NumV42(z&&z.at,Date.now()),oneRm:Math.max(0,p50NumV42(z&&z.oneRm)),trainingMax:z&&z.trainingMax!=null?p50NumV42(z.trainingMax):null,note:p50TextV42(z&&z.note,160)}))};
+  });
+  if(!Object.keys(lifts).length)throw new Error('Varnostna kopija nima nobene vaje.');
+  // Completed Program +50 workouts become read-only history of each lift.
+  const history=(own?(Array.isArray(raw.history)?raw.history:[]):(Array.isArray(raw.sessions)?raw.sessions.filter(s=>s&&s.status==='complete'):[]))
+    .filter(s=>s&&lifts[s.liftId||s.exerciseId]).slice(-3000).map(s=>({liftId:p50TextV42(s.liftId||s.exerciseId,80),at:p50NumV42(s.at??s.completedAt,0),workoutName:p50TextV42(s.workoutName,80),programName:p50TextV42(s.programName,80),outcome:p50TextV42(s.outcome,160),
+      sets:(Array.isArray(s.sets)?s.sets:[]).slice(0,50).filter(z=>z&&(z.done??true)).map(z=>({kg:Math.max(0,p50NumV42(z.kg??z.actualWeight??z.plannedWeight)),reps:Math.max(0,Math.round(p50NumV42(z.reps??z.actualReps))),type:types.includes(z.type)?z.type:'normal'}))}));
+  const log=own&&Array.isArray(raw.log)?raw.log.slice(-3000).filter(e=>e&&lifts[e.liftId]).map(e=>({...e,liftId:String(e.liftId),sessionId:p50TextV42(e.sessionId,120),label:p50TextV42(e.label,160)})):[];
+  return {version:1,importedAt:own?raw.importedAt||null:new Date().toISOString(),programs,lifts,order:Object.keys(lifts),history,log};
+}
+// Read-only view, cached by the stored text (set counts are asked for on every render).
+// Code that changes the state works on p50CloneV42() and saves with p50SaveV42().
+let p50CacheV42={text:undefined,state:null};
+function p50GetV42(){let text=null;try{text=localStorage.getItem(P50_KEY);}catch(e){return null;}if(text===p50CacheV42.text)return p50CacheV42.state;let state=null;try{state=text?p50NormalizeV42(JSON.parse(text)):null;}catch(e){state=null;}p50CacheV42={text,state};return state;}
+function p50CloneV42(){const s=p50GetV42();return s?JSON.parse(JSON.stringify(s)):null;}
+function p50SaveV42(state){const text=JSON.stringify(state);if(typeof commitStorageBatch==='function')commitStorageBatch([[P50_KEY,text]]);else localStorage.setItem(P50_KEY,text);p50CacheV42={text:undefined,state:null};return true;}
+function p50LiftOfV42(item,state=p50GetV42()){const id=item&&item.p50&&item.p50.lift;return state&&id&&state.lifts[id]?state.lifts[id]:null;}
+function p50WorkoutV42(lift,state){const p=state.programs[lift.programId]||state.programs.plus50;const i=Math.max(0,p.workouts.findIndex(w=>w.id===lift.nextWorkoutId));return {program:p,workout:p.workouts[i],index:i,total:p.workouts.length};}
+function p50StepV42(lift,plates){const list=(plates||[]).map(Number).filter(v=>v>0).sort((a,b)=>a-b);const smallest=list[0]||1.25;return Math.max(0.1,smallest*(lift.loadMode==='bodyweight'?1:2));}
+// Round a total load to one that can be built with the gym's plates (per side; bar counted for barbells).
+const p50RoundMemoV42=new Map();
+function p50RoundAvailableV42(value,lift,plates){
+  const memo=[value,lift.loadMode,lift.barWeight,(plates||[]).join(',')].join('|');if(p50RoundMemoV42.has(memo))return p50RoundMemoV42.get(memo);if(p50RoundMemoV42.size>2000)p50RoundMemoV42.clear();
+  const out=p50RoundAvailableRawV42(value,lift,plates);p50RoundMemoV42.set(memo,out);return out;
+}
+function p50RoundAvailableRawV42(value,lift,plates){
+  const coins=[...new Set((plates&&plates.length?plates:[1.25,2.5,5,10,20,25]).map(v=>Math.round(Number(v)*100)).filter(v=>v>0))];
+  const factor=lift.loadMode==='bodyweight'?1:2,base=lift.loadMode==='barbell'?lift.barWeight:0;
+  const target=Math.max(0,(p50NumV42(value)-base)/factor),wanted=Math.round(target*100),max=wanted+Math.max(...coins)*2;
+  const ok=new Uint8Array(max+1);ok[0]=1;for(let a=1;a<=max;a++)for(const c of coins)if(c<=a&&ok[a-c]){ok[a]=1;break;}
+  let best=0,diff=Infinity;for(let i=0;i<=max;i++)if(ok[i]){const d=Math.abs(i-wanted);if(d<diff||(d===diff&&i<best)){best=i;diff=d;}}
+  return Math.max(0,Math.round((base+factor*best/100)*100)/100);
+}
+// The sets a linked roster exercise should do now: [{kg,reps,repsText,type,pct}] plus context.
+function p50PlanV42(item,state=p50GetV42(),plates=(typeof getGym==='function'?getGym().plates:null)){
+  const lift=p50LiftOfV42(item,state);if(!lift)return null;
+  const {program,workout,index,total}=p50WorkoutV42(lift,state),basis=program.basis==='trainingMax'?lift.trainingMax:lift.oneRm;
+  const sets=workout.sets.map(s=>{const lead=String(s.reps).match(/^\d+/);return {kg:p50RoundAvailableV42(basis*s.pct/100,lift,plates),reps:s.type==='test'?'':lead?lead[0]:'',repsText:s.reps,type:s.type,pct:s.pct};});
+  return {lift,program,workout,index,total,basis,sets};
+}
+function p50DeltaV42(reps,increment){if(reps<=1)return -increment;if(reps>=7)return 2*increment;return reps>=5?increment:0;}
+function p50E1rmV42(weight,reps){const r=Math.min(12,p50NumV42(reps));if(r<=0)return null;return r===1?p50NumV42(weight):p50NumV42(weight)*(1+r/30);}
+// New 1RM / TM after doing `workout` with the given done rows (index = set index of the plan).
+function p50ProgressionV42(lift,program,index,rows,state,plates){
+  const workout=program.workouts[index],step=p50StepV42(lift,plates),isLast=index===program.workouts.length-1;
+  let oneRm=lift.oneRm,tm=lift.trainingMax,label='Brez spremembe maxa';const amrap=[];
+  workout.sets.forEach((s,i)=>{const r=rows[i];if(s.type==='test'&&r&&r.done)amrap.push({weight:p50NumV42(r.kg),reps:Math.round(p50NumV42(r.reps)),min:(String(s.reps).match(/^\d+/)||[null])[0]==null?null:Number(String(s.reps).match(/^\d+/)[0])});});
+  if(program.kind==='plus50'){const t=workout.sets.findIndex(s=>s.type==='test');if(t>=0){if(rows[t]&&rows[t].done){const d=p50DeltaV42(Math.round(p50NumV42(rows[t].reps)),lift.increment);oneRm=Math.max(0,p50RoundLoadV42(oneRm+d,step));label=d?`1RM ${d>0?'+':'−'}${String(Math.abs(d)).replace('.',',')} kg`:'1RM ostane enak';}else label='Test serija ni opravljena · 1RM ostane enak';}}
+  if(program.kind==='linear5'&&isLast){const ok=workout.sets.every((s,i)=>rows[i]&&rows[i].done&&p50NumV42(rows[i].reps)>=Number((String(s.reps).match(/^\d+/)||['0'])[0]));if(ok){oneRm=p50RoundLoadV42(oneRm+lift.increment,step);label=`Uspešen cikel · 1RM +${String(lift.increment).replace('.',',')} kg`;}else label='Cikel se ponovi · 1RM ostane enak';}
+  if(program.kind==='w531'){
+    const earlier=[];const entries=(state.log||[]).filter(e=>e.liftId===lift.id&&e.programId===program.id);for(let i=entries.length-1;i>=0;i--){if(entries[i].cycleCompleted)break;earlier.unshift(...(entries[i].amrap||[]));}
+    const all=earlier.concat(amrap),missed=all.some(a=>a.min!=null&&a.reps<a.min),est=all.map(a=>p50E1rmV42(a.weight,a.reps)).filter(v=>v!=null),best=est.length?Math.max(...est):null;
+    const d=lift.category==='lower'?Math.max(lift.increment,5):lift.increment;let next=lift.trainingMax,text;
+    if(missed){next=p50RoundLoadV42(lift.trainingMax*0.9,step);text='Pod minimumom · TM −10 %';}
+    else if(best!=null&&lift.trainingMax+d<0.8*best){next=Math.max(p50RoundLoadV42(lift.trainingMax+2*d,step),p50RoundLoadV42(Math.min(0.9*best,lift.trainingMax*1.15),step));text=`Prelahko · TM ${lift.trainingMax} → ${next} kg`;}
+    else{next=p50RoundLoadV42(lift.trainingMax+d,step);text=`Nov cikel · TM +${String(d).replace('.',',')} kg`;}
+    if(isLast){tm=next;label=text;}else label=`Odločitev po ${program.workouts.length}. tednu`;
+  }
+  return {oneRm,trainingMax:tm,label,amrap,cycleCompleted:isLast};
+}
+// After a finished workout: every linked exercise with at least one done set moves its lift
+// one workout on. Idempotent per (session, lift). Returns the change list for the summary.
+function p50ApplySessionV42(record,dayLists=getDayLists(),plates=(typeof getGym==='function'?getGym().plates:null)){
+  const state=p50CloneV42();if(!state||!record||!Array.isArray(record.exercises))return {state:null,changes:[]};
+  const roster=(dayLists&&dayLists[record.dayIdx])||[],changes=[],seen=new Set();
+  for(const ex of record.exercises){
+    const item=roster.find(it=>it&&it.id&&it.id===ex.rosterId);const lift=p50LiftOfV42(item,state);if(!lift||seen.has(lift.id))continue;
+    const done=(ex.sets||[]).filter(s=>s&&s.done&&s.type!=='warmup');if(!done.length)continue;
+    if((state.log||[]).some(e=>e.sessionId===record.id&&e.liftId===lift.id))continue;
+    seen.add(lift.id);
+    const {program,index,workout,total}=p50WorkoutV42(lift,state),rows=(ex.sets||[]).filter(s=>s&&s.type!=='warmup').map(s=>({kg:s.kg,reps:s.reps,done:!!s.done}));
+    const r=p50ProgressionV42(lift,program,index,rows,state,plates),next=program.workouts[(index+1)%program.workouts.length];
+    const entry={at:Date.now(),sessionId:record.id,liftId:lift.id,programId:program.id,workoutId:workout.id,workoutIndex:index,oneRmBefore:lift.oneRm,oneRmAfter:r.oneRm,tmBefore:lift.trainingMax,tmAfter:r.trainingMax,label:r.label,amrap:r.amrap,cycleCompleted:r.cycleCompleted};
+    state.log=(state.log||[]).concat(entry).slice(-3000);
+    state.history=(state.history||[]).concat({liftId:lift.id,at:entry.at,workoutName:workout.name,programName:program.name,outcome:r.label,sets:done.map(s=>({kg:p50NumV42(s.kg),reps:Math.round(p50NumV42(s.reps)),type:'normal'}))}).slice(-3000);
+    if(r.oneRm!==lift.oneRm||r.trainingMax!==lift.trainingMax)lift.maxLog=(lift.maxLog||[]).concat({at:entry.at,oneRm:r.oneRm,trainingMax:r.trainingMax,note:r.label}).slice(-500);
+    lift.oneRm=r.oneRm;lift.trainingMax=r.trainingMax;lift.nextWorkoutId=next.id;
+    changes.push({name:ex.name,lift:lift.name,from:`${workout.name} (${index+1}/${total})`,to:next.name,label:r.label,oneRmBefore:entry.oneRmBefore,oneRmAfter:r.oneRm});
+  }
+  return {state,changes};
+}
+// Undo the latest progression of a lift (restores 1RM, TM and its next workout).
+function p50UndoLastV42(state,liftId){
+  const lift=state&&state.lifts[liftId];if(!lift)throw new Error('Vaje ni v Program +50.');
+  const i=(state.log||[]).map(e=>e.liftId).lastIndexOf(liftId);if(i<0)throw new Error('Za to vajo ni zabeleženega napredka.');
+  const e=state.log[i];lift.oneRm=e.oneRmBefore;lift.trainingMax=e.tmBefore;lift.nextWorkoutId=e.workoutId;
+  state.log=state.log.slice(0,i).concat(state.log.slice(i+1));
+  const h=(state.history||[]).map(x=>x.liftId+'|'+x.at).lastIndexOf(liftId+'|'+e.at);if(h>=0)state.history=state.history.slice(0,h).concat(state.history.slice(h+1));
+  return e;
+}
 // ============== PROFIL SISTEM ==============
 function getActiveProfile(){return localStorage.getItem('wt_profile')||'cut';}
 function setActiveProfile(p){localStorage.setItem('wt_profile',p);}
@@ -1212,7 +1371,7 @@ function mergeSessions(current,incoming){
   const map=new Map();[...(current||[]),...(incoming||[])].forEach(x=>{if(!x||typeof x!=='object')return;const k=x.id||[x.date,x.dayName,x.startISO||x.startTime,x.durationMin].join('|');map.set(k,x);});
   return [...map.values()].sort((a,b)=>String(b.startISO||b.date||'').localeCompare(String(a.startISO||a.date||'')));
 }
-const MANAGED_LOCAL_KEYS=[...Object.values(LS),'wt_sugs6','wt_bwgoal','wt_alarm6','wt_collars_kg','wt_exswap','wt_extra_ex','wt_hidden_ex','wt_daylist_cut','wt_daylist_bulk','wt_daylist_shared_v16','wt_daylist_migration_v16','wt_program_meta_shared_v16','wt_ex_ordernames','wt_rep_prs','wt_phases','wt_profile','wt_531tm','wt_531offset','wt_goals','wt_daylog','wt_custom_ex','wt_kg_step','wt_reps_step','wt_colors','wt_custom_rest','wt_default_rest','wt_compact','wt_gym_mode','wt_active_ex','wt_active_timer'];
+const MANAGED_LOCAL_KEYS=[...Object.values(LS),'wt_program50_v1','wt_sugs6','wt_bwgoal','wt_alarm6','wt_collars_kg','wt_exswap','wt_extra_ex','wt_hidden_ex','wt_daylist_cut','wt_daylist_bulk','wt_daylist_shared_v16','wt_daylist_migration_v16','wt_program_meta_shared_v16','wt_ex_ordernames','wt_rep_prs','wt_phases','wt_profile','wt_531tm','wt_531offset','wt_goals','wt_daylog','wt_custom_ex','wt_kg_step','wt_reps_step','wt_colors','wt_custom_rest','wt_default_rest','wt_compact','wt_gym_mode','wt_active_ex','wt_active_timer'];
 function clearManagedData(){MANAGED_LOCAL_KEYS.forEach(k=>localStorage.removeItem(k));}
 async function restoreBackupObjectP1(rawBackup,opts={}){
   if(stRun||window.v6RecoveryPending||localStorage.getItem('wt_active_sess'))throw new Error('Najprej zaključi ali obnovi aktivni trening.');
@@ -1324,7 +1483,8 @@ async function duplicateProgramDayV6(di){const m=getProgramMetaV6();if(m.days.le
 
 /* target sets/reps from builder */
 const _nsfV5=nsf;
-nsf=function(di,ei,wk,exKey){return exerciseTargetSetsV19(PROG.days[di]?.ex?.[ei],wk,exKey);};
+// 1.8.0: read the user's roster (targetSets, Program +50 link), not the built-in default day.
+nsf=function(di,ei,wk,exKey){const roster=typeof getDayLists==='function'?getDayLists():null;const item=roster&&Array.isArray(roster[di])?roster[di][ei]:undefined;return exerciseTargetSetsV19(item||PROG.days[di]?.ex?.[ei],wk,exKey);};
 const _isExHiddenV5=isExHidden;
 isExHidden=function(exKey){const m=String(exKey).match(/^c\d+w\d+d(\d+)e(\d+)$/);if(m){const e=PROG.days[+m[1]]?.ex?.[+m[2]];if(e?.programDisabled)return true;}return _isExHiddenV5(exKey);};
 
@@ -7793,6 +7953,7 @@ async function exportData(){
     goals:JSON.parse(localStorage.getItem('wt_goals')||'[]'),
     daylog:JSON.parse(localStorage.getItem('wt_daylog')||'{}'),
     custom_ex:JSON.parse(localStorage.getItem(CUST_KEY)||'[]'),
+    program50:JSON.parse(localStorage.getItem('wt_program50_v1')||'null'),
     kg_step:localStorage.getItem('wt_kg_step'),
     reps_step:localStorage.getItem('wt_reps_step'),
     colors:getStoredColors(),
@@ -8698,6 +8859,7 @@ async function buildBackupJSON(includePhotos){
     goals:JSON.parse(localStorage.getItem('wt_goals')||'[]'),
     daylog:JSON.parse(localStorage.getItem('wt_daylog')||'{}'),
     custom_ex:JSON.parse(localStorage.getItem(CUST_KEY)||'[]'),
+    program50:JSON.parse(localStorage.getItem('wt_program50_v1')||'null'),
     kg_step:localStorage.getItem('wt_kg_step'),
     reps_step:localStorage.getItem('wt_reps_step'),
     colors:getStoredColors(),

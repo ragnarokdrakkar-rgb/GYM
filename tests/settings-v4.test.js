@@ -13,7 +13,7 @@ const button=(act,label,cls,attrs)=>`<button type="button" class="${cls||'cg-lin
 function settingsCtx(overrides={}){
   const base={
     esc:s=>String(s),icon:name=>`<svg data-icon="${name}"></svg>`,fmt:n=>String(n),button,clock:n=>String(n),
-    APP_VERSION:'v4-test',cw:0,cd:0,
+    APP_VERSION:'v4-test',cw:0,cd:0,p50GetV42:()=>null,
     
     V6_KEYS:{lastExternal:'wt_last_external_backup_v6'},
     localStorage:{getItem:()=>null},
@@ -118,7 +118,7 @@ test('Alarm and Progression subpages share one form (all field names present, th
   const app=settingsCtx({state:{settings:'app',flagged:false,query:'',limit:50},programUses531V16:()=>true}).settings();
   for(const act of ['cycle-new','tm-advance','tm-reset','update','draft-restore','diagnostics'])assert.match(app,new RegExp(`data-act="${act}"`),`missing act ${act}`);
   assert.doesNotMatch(app,/data-advanced-form/,'nothing to save on the app page');
-  assert.match(shell,/\['equipment','history','backup','phase','advanced','alarm','progression','app','theme'\]\.includes\(act\)/);
+  assert.match(shell,/\['equipment','history','backup','phase','advanced','alarm','progression','app','theme','program50'\]\.includes\(act\)/);
 });
 
 test('Equipment subpage keeps data-equipment-form with all its field names',()=>{

@@ -16,8 +16,8 @@ function baseCtx(overrides={}){
     ...overrides
   });
 }
-function loadTable(ctx){for(const fn of ['valuesFor','steppers','setRow','setTable'])inner(ctx,fn);}
-function loadLogger(ctx){loadTable(ctx);if(ctx.state===undefined)ctx.state={focus:false};if(ctx.exerciseNoteV41===undefined)inner(ctx,'exerciseNoteV41');inner(ctx,'logger');}
+function loadTable(ctx){for(const fn of ['valuesForSetV42','setSuggestionV42','setTypeMarkV42','valuesFor','steppers','setRow','setTable'])inner(ctx,fn);}
+function loadLogger(ctx){loadTable(ctx);if(ctx.state===undefined)ctx.state={focus:false};if(ctx.exerciseNoteV41===undefined)inner(ctx,'exerciseNoteV41');if(ctx.p50LineV42===undefined)inner(ctx,'p50LineV42');inner(ctx,'logger');}
 
 function exercise(overrides={}){
   return {
