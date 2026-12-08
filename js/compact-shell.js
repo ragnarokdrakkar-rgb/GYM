@@ -153,6 +153,14 @@ function p50MatchLiftV44(exName,state){
   if(!state||!state.lifts)return null;const core=p50CoreNameV44(exName);if(!core)return null;
   return Object.values(state.lifts).find(l=>p50CoreNameV44(l.name)===core)||null;
 }
+// 1.8.6: how this workout of a linked exercise differs from its Program +50 prescription:
+// extra/removed sets ("+ Serija" / "− Zadnja serija") and sets planned by hand with other values.
+function p50DeviationV47(planSets,rows,extra){
+  const dev={extra:Math.trunc(Number(extra))||0,changed:[]};
+  (planSets||[]).forEach((st,i)=>{const r=(rows||[])[i];if(!r||r.done||r.manual!==true)return;const kg=String(r.kg??'').trim(),reps=String(r.reps??'').trim();
+    if((kg!==''&&Number(kg)!==Number(st.kg))||(reps!==''&&st.reps!==''&&Number(reps)!==Number(st.reps)))dev.changed.push(i);});
+  dev.any=dev.extra!==0||dev.changed.length>0;return dev;
+}
 // Pasted Program +50 backup text: tolerant of a BOM, whitespace and text around the JSON object.
 function p50ParsePastedV43(text){
   const raw=String(text||'').replace(/^\uFEFF/,'').trim();if(!raw)throw new Error('Prilepi besedilo varnostne kopije.');
@@ -432,7 +440,9 @@ if(typeof document!=='undefined'&&document.documentElement.dataset.ui==='compact
     if(!pl){const st=e&&e.item&&typeof p50GetV42==='function'&&p50GetV42(),m=st?p50MatchLiftV44(e.name,st):null;return m?`<p class="cg-p50-suggest">Ni povezana s Program +50. ${button('p50-link-here',`Poveži s »${esc(m.name)}«`,'cg-link',`data-lift="${esc(m.id)}" data-key="${esc(e.key)}"`)}</p>`:'';}const inc=String(pl.lift.increment).replace('.',','),two=String(pl.lift.increment*2).replace('.',','),test=pl.program.kind==='plus50'&&pl.sets.some(st=>st.type==='test');
     const lift=pl.lift,plates=getGym().plates,mode=lift.loadMode==='barbell'?`Drog ${fmt(lift.barWeight)} kg`:lift.loadMode==='machine'?'Naprava · ogrodje se ne šteje':'Lastna teža + pas';
     const warm=!e.done&&pl.sets[0]?p50WarmupsV45(lift,pl.sets[0].kg,plates):[],warmText=warm.map(w=>lift.loadMode==='bodyweight'&&!w.kg?`brez×${w.reps}`:lift.loadMode==='barbell'&&w.kg===lift.barWeight?`drog×${w.reps}`:`${fmt(w.kg)}×${w.reps}`).join(' · ');
-    return `<p class="cg-p50-line"><b>${esc(pl.program.name.split(' · ')[0])}</b> · ${esc(pl.workout.name)} (${pl.index+1}/${pl.total}) · ${pl.program.basis==='trainingMax'?'TM':'1RM'} ${fmt(pl.basis)} kg</p><p class="cg-p50-load">${esc(mode)}${warmText?` · <span>Ogrevanje: ${esc(warmText)}</span>`:''}</p>${test?`<p class="cg-p50-test">Test serija (T): vpiši dosežene ponovitve. 7+ → 1RM +${two} kg · 5–6 → +${inc} · 2–4 → enako · 0–1 → −${inc}</p>`:''}`;
+    const presc=pl.sets.map(st=>`${fmt(st.kg)}×${esc(st.reps||st.repsText)}${st.type==='test'?' T':st.type==='negative'?' N':''}`).join(' · '),n=pl.sets.length;
+    const dev=p50DeviationV47(pl.sets,e.rows,getExtraSets(e.key)),devText=[dev.extra?`${e.target} ${e.target===1?'serija':e.target===2?'seriji':e.target<5?'serije':'serij'} namesto ${n}`:'',dev.changed.length?`ročno spremenjeno: serija ${dev.changed.map(i=>i+1).join(', ')}`:''].filter(Boolean).join(' · ');
+    return `<p class="cg-p50-line"><b>${esc(pl.program.name.split(' · ')[0])}</b> · ${esc(pl.workout.name)} (${pl.index+1}/${pl.total}) · ${pl.program.basis==='trainingMax'?'TM':'1RM'} ${fmt(pl.basis)} kg</p><p class="cg-p50-presc">Predpis: ${n} ${n===1?'serija':n===2?'seriji':n<5?'serije':'serij'} · ${presc}</p>${dev.any?`<p class="cg-p50-dev">Ne po programu: ${devText}. ${button('p50-reset','Nazaj na program','cg-link',`data-key="${esc(e.key)}"`)}</p>`:''}<p class="cg-p50-load">${esc(mode)}${warmText?` · <span>Ogrevanje: ${esc(warmText)}</span>`:''}</p>${test?`<p class="cg-p50-test">Test serija (T): vpiši dosežene ponovitve. 7+ → 1RM +${two} kg · 5–6 → +${inc} · 2–4 → enako · 0–1 → −${inc}</p>`:''}`;
   }
   function exerciseNoteV41(e){
     const note=String(e?.item?.note||'').trim();return note?`<p class="cg-ex-note"><b>Opomba:</b> ${esc(note)}</p>`:'';
@@ -1100,6 +1110,7 @@ if(typeof document!=='undefined'&&document.documentElement.dataset.ui==='compact
       else if(act==='toast-undo'){const u=lastLoggedV41;lastLoggedV41=null;message.textContent='';if(!u||Date.now()-u.at>20000)return;const rows=getSets()[u.key]||[];if(!rows[u.index]?.done)return;tgSet(u.key,u.index,cd,u.ei,u.cn);const t=currentTimerV6();if(t&&t.key===u.key){restNotifiedId=t.id;stopT(t.key);}window.WTFocusPatchV10.syncFromStorage(u.key);showDay(cd);state.active=u.key;render();notify('Serija razveljavljena. Teža in ponovitve ostanejo v polju.');return;}
       else if(act==='exercise-note'){editExerciseNoteV41();return;}
       else if(act==='p50-import'){importP50V42();return;}
+      else if(act==='p50-reset'){const ex=workoutCache.find(x=>x.key===b.dataset.key);if(!ex||!ex.p50)return;const all=getSets(),n=ex.p50.sets.length,rows=(all[ex.key]||[]).map(r=>r&&r.done?r:{kg:'',reps:'',done:false});let last=rows.length;while(last>n&&!(rows[last-1]&&rows[last-1].done))last--;all[ex.key]=rows.slice(0,last);const counts=getSetCounts();delete counts[ex.key];if(!saveSets(all)||!saveSetCounts(counts))throw Error('Ni shranjeno.');draft.delete(ex.key);showDay(cd);notify('Nazaj na program: '+n+' '+(n===1?'serija':n===2?'seriji':n<5?'serije':'serij')+' s predpisanimi težami in ponovitvami. Opravljene serije ostanejo.');}
       else if(act==='p50-skip'){const key=b.dataset.key||e?.key;if(!key)return;const m=p50SkipMapV45(),off=!m[key];if(off)m[key]=true;else delete m[key];commitStorageBatch([[P50_SKIP_KEY,JSON.stringify(m)]]);draft.delete(key);if(dialog.open)closeSheet(false);showDay(cd);notify(off?'Danes brez Program +50: vaja po svoje, program ostane na istem treningu.':'Spet po Program +50.');}
       else if(act==='p50-link-here'){const ex=workoutCache.find(x=>x.key===b.dataset.key)||e;if(!ex)return;if(!compactCanRemoveExerciseV34(getSets()[ex.key]))throw Error('Vaja ima že potrjene serije. Poveži jo po treningu (Program → uredi vajo).');const st=p50GetV42();if(!st?.lifts[b.dataset.lift])throw Error('Vaje ni v Program +50.');const all=getDayLists(),it=all[cd]?.[ex.ei];if(!it||it.id!==ex.item.id)throw Error('Vaja ni več na tem dnevu.');it.p50={lift:b.dataset.lift};if(!saveDayLists(all))throw Error('Program ni shranjen.');draft.delete(ex.key);showDay(cd);notify(`»${ex.name}« je povezana s Program +50 (${st.lifts[b.dataset.lift].name}).`);}
       else if(act==='p50-paste'){pasteP50V43();return;}

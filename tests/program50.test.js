@@ -180,3 +180,17 @@ test('1.8.5: a day counts as finished by the same set count as the workout scree
   sets={c1w3d0e0:done(5),c1w3d0e1:done(1)};assert.equal(c.isDayComplete(1,3,0),false,'the roster target (2) counts, not the deload default (3)');
   assert.doesNotMatch(model.slice(model.indexOf('function isDayComplete('),model.indexOf('// Ali so vsi dnevi tedna dokončani?')),/wk\.dl\?3/);
 });
+
+test('1.8.6: a workout that differs from the prescription (sets added/removed, sets changed by hand) is flagged with a way back',()=>{
+  const c=vm.createContext({});vm.runInContext(shell,c);const dev=c.p50DeviationV47;
+  const plan=[{kg:137.5,reps:'5'},{kg:152.5,reps:'3'},{kg:152.5,reps:'3'},{kg:165,reps:'2'},{kg:165,reps:'2'}];
+  assert.equal(dev(plan,[],0).any,false);
+  assert.equal(JSON.stringify(dev(plan,[],-1)),'{"extra":-1,"changed":[],"any":true}','one set removed: 4 instead of 5');
+  const rows=[{kg:'137.5',reps:'5',done:true},{kg:'152.5',reps:'7',done:false,manual:true},{kg:'150',reps:'',done:false,manual:true},{kg:'165',reps:'2',done:false,manual:true},{kg:'99',reps:'9',done:false}];
+  assert.equal(JSON.stringify(dev(plan,rows,0).changed),'[1,2]','hand-planned 7 reps and 150 kg; same values or non-manual rows are not flagged');
+  assert.match(shell,/<p class="cg-p50-presc">Predpis: \$\{n\}/);
+  assert.match(shell,/Ne po programu: \$\{devText\}\. \$\{button\('p50-reset','Nazaj na program'/);
+  const reset=shell.slice(shell.indexOf("else if(act==='p50-reset')"),shell.indexOf("\n",shell.indexOf("else if(act==='p50-reset')")));
+  assert.match(reset,/rows=\(all\[ex\.key\]\|\|\[\]\)\.map\(r=>r&&r\.done\?r:\{kg:'',reps:'',done:false\}\)/,'done sets stay, the rest is cleared');
+  assert.match(reset,/const counts=getSetCounts\(\);delete counts\[ex\.key\];/,'added/removed sets are undone');
+});
