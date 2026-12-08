@@ -8,7 +8,7 @@ Android aplikacija in lokalno delujoči spletni vmesnik za zapisovanje treningov
 2. Prenesi [APK izdaje 1.8.6](https://github.com/ragnarokdrakkar-rgb/GYM/releases/download/v1.8.6/Workout-Tracker-v1.8.6.apk) ali odpri [GitHub Releases](https://github.com/ragnarokdrakkar-rgb/GYM/releases/latest).
 3. Odpri APK in izberi **Posodobi**. Stare aplikacije ne odstranjuj in ne briši njenih podatkov.
 
-Identiteta paketa ostaja `com.kemal.workouttracker`; versionCode izdaje 1.8.6 je 90. APK mora biti podpisan z istim obstoječim ključem. Ključ in njegove nastavitve niso del repozitorija.
+Identiteta paketa ostaja `com.kemal.workouttracker`; versionCode izdaje 1.8.6 je 89 (1.8.5 ni bila objavljena). APK mora biti podpisan z istim obstoječim ključem. Ključ in njegove nastavitve niso del repozitorija.
 
 ## Novo v 1.8.6
 
