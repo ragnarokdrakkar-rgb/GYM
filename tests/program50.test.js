@@ -97,8 +97,8 @@ test('backups carry Program +50, a replace restore writes or clears it, and the 
   assert.match(read('src/app/analytics-tools.js'),/program50:JSON\.parse\(localStorage\.getItem\('wt_program50_v1'\)\|\|'null'\),/);
   assert.match(backup,/'platePrefsV13','program50'\]\)\{/);
   assert.match(backup,/if\(backup\.program50&&typeof backup\.program50==='object'\)\{if\(typeof p50NormalizeV42==='function'\)p50NormalizeV42\(backup\.program50\);put\('wt_program50_v1',backup\.program50\);\}/);
-  assert.match(read('src/app/gym-session-core.js'),/const MANAGED_LOCAL_KEYS=\[\.\.\.Object\.values\(LS\),'wt_program50_v1',/);
-  assert.match(shell,/rows:saved,pending,last,rest:restForEx\(item\.id,name,item\.r\|\|90\),p50:item\.p50\?p50PlanV42\(item\):null\};/);
+  assert.match(read('src/app/gym-session-core.js'),/const MANAGED_LOCAL_KEYS=\[\.\.\.Object\.values\(LS\),'wt_program50_v1','wt_p50_skip_v1',/);
+  assert.match(shell,/rows:saved,pending,last,rest:restForEx\(item\.id,name,item\.r\|\|90\),p50:item\.p50&&!p50IsSkippedV45\(key\)\?p50PlanV42\(item\):null,p50Off:item\.p50&&p50IsSkippedV45\(key\)\?p50PlanV42\(item\):null\};/);
   assert.match(shell,/return row\.carried&&!row\.manual\?\{\.\.\.v,kg:'',reps:''\}:v;/,'a value carried from the previous set never hides the prescribed weight');
   assert.match(shell,/if\(rec\)\{const p50=applyP50AfterSessionV42\(rec\);render\(\);workoutSummaryV41\(rec,p50\);return;\}/);
 });
@@ -122,4 +122,32 @@ test('1.8.2: the same lift is recognised under another name on another day; simi
   const st={lifts:{squat:{id:'squat',name:'Squat'},hack:{id:'hack',name:'Hack Squat'}}};
   assert.equal(c.p50MatchLiftV44('Barbell Back Squat',st).id,'squat');assert.equal(c.p50MatchLiftV44('Hack Squat',st).id,'hack');assert.equal(c.p50MatchLiftV44('Bulgarian Split Squat',st),null);assert.equal(c.p50MatchLiftV44('x',null),null);
   assert.match(shell,/else if\(act==='p50-link-here'\)\{[^\n]*if\(!compactCanRemoveExerciseV34\(getSets\(\)\[ex\.key\]\)\)throw Error\('Vaja ima že potrjene serije\./,'never relinks an exercise with confirmed sets mid-workout');
+});
+
+test('1.8.3: "danes brez Program +50" — normal set count, no move at finish, reported in the summary, flag cleared',()=>{
+  const plan=JSON.stringify(ctx().p50NormalizeV42(p50Backup()));
+  const store={wt_program50_v1:plan,wt_p50_skip_v1:JSON.stringify({c1w0d0e0:true})};const c=ctx(store,{getExtraSets:()=>0});
+  vm.runInContext(model.slice(model.indexOf('function exerciseTargetSetsV19('),model.indexOf('function nsf(')),c);
+  assert.equal(c.p50IsSkippedV45('c1w0d0e0'),true);assert.equal(c.p50IsSkippedV45('c1w0d0e1'),false);
+  assert.equal(c.exerciseTargetSetsV19({p50:{lift:'bench'},targetSets:3},{sA:4},'c1w0d0e0'),3,'skipped: the exercise\'s own set count');
+  assert.equal(c.exerciseTargetSetsV19({p50:{lift:'bench'},targetSets:3},{sA:4},'c1w0d0e1'),5,'other workouts keep the program');
+  const lists={0:[{id:'r_bench',p50:{lift:'bench'}}]};
+  const r=c.p50ApplySessionV42({id:'s9',dayIdx:0,exercises:[{key:'c1w0d0e0',name:'Bench',rosterId:'r_bench',sets:[{kg:'60',reps:'10',done:true}]}]},lists);
+  assert.equal(r.changes.length,1);assert.equal(r.changes[0].skipped,true);assert.match(r.changes[0].label,/Danes brez programa · program ostane/);
+  assert.equal(r.state.lifts.bench.nextWorkoutId,'p50_w1','the lift does not move');assert.equal(r.state.log.length,0);
+  assert.match(shell,/const m=p50SkipMapV45\(\),keys=\(rec\.exercises\|\|\[\]\)\.map\(x=>x\.key\)\.filter\(k=>m\[k\]\);if\(keys\.length\)\{keys\.forEach\(k=>delete m\[k\]\);commitStorageBatch\(\[\[P50_SKIP_KEY,JSON\.stringify\(m\)\]\]\);\}/,'flags of a finished workout are cleared');
+});
+
+test('1.8.3: load details like Program +50 — plates per side, belt, machine, warm-ups',()=>{
+  const c=ctx();const plates=[1.25,2.5,5,10,20,25];
+  const bar={loadMode:'barbell',barWeight:20,increment:2.5},belt={loadMode:'bodyweight',barWeight:0,increment:2.5},machine={loadMode:'machine',barWeight:0,increment:2.5};
+  assert.equal(c.p50PlateTextV45(77.5,bar,plates),'25 + 2,5 + 1,25');
+  assert.equal(c.p50PlateTextV45(185,bar,plates),'3×25 + 5 + 2,5');
+  assert.equal(c.p50PlateTextV45(20,bar,plates),'samo drog');assert.equal(c.p50PlateTextV45(15,bar,plates),'pod težo droga');
+  assert.equal(c.p50PlateTextV45(22.5,belt,plates),'20 + 2,5','belt: one stack');assert.equal(c.p50PlateTextV45(0,belt,plates),'brez dodatne teže');
+  assert.equal(c.p50PlateTextV45(50,machine,plates),'25','machine: per side, frame not counted');
+  assert.equal(JSON.stringify(c.p50WarmupsV45(bar,77.5,plates).map(w=>w.kg+'x'+w.reps)),'["20x8","40x5","55x3","65x1"]');
+  assert.equal(JSON.stringify(c.p50WarmupsV45(belt,20,plates).map(w=>w.kg+'x'+w.reps)),'["0x8","10x5","13.75x3","17.5x1"]');
+  assert.equal(c.p50WarmupsV45(bar,20,plates).length,0,'no warm-up at bar weight');
+  assert.match(shell,/\$\{pending&&\(e\.p50\|\|window\.WTReleasePatchV13\?\.plateEnabled\(e\.key\)\)\?'<div class="cg-plates" aria-live="polite"><\/div>':''\}/);
 });

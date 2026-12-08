@@ -557,3 +557,8 @@
 #cg-app .cg-tagp50{margin-left:6px;}
 #cg-app .cg-p50-suggest{margin:4px 0 8px;font-size:12.5px;color:var(--cg-muted);}
 #cg-app .cg-p50-suggest .cg-link{color:var(--cg-accent);font-weight:600;padding:4px 0;min-height:32px;}
+/* 1.8.3: Program +50 load details and "danes brez programa". */
+#cg-app .cg-p50-load{margin:0 0 6px;font-size:12.5px;color:var(--cg-muted);}
+#cg-app .cg-p50-load span{color:var(--cg-text);}
+#cg-app .cg-p50-off b{color:var(--cg-dim);}
+#cg-app .cg-p50-off .cg-link{color:var(--cg-accent);font-weight:600;padding:4px 0;min-height:32px;}

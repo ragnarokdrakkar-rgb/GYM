@@ -158,7 +158,7 @@ function setExtraSets(exKey,val){const sc=getSetCounts();sc[exKey]=val;saveSetCo
 
 // Cards, day checkmarks and saved sessions must use the same target.
 function exerciseTargetSetsV19(item,wk,key){
-  const manual=Number(item?.targetSets),p50=item?.p50&&typeof p50PlanV42==='function'?p50PlanV42(item):null;
+  const manual=Number(item?.targetSets),p50=item?.p50&&typeof p50PlanV42==='function'&&!(typeof p50IsSkippedV45==='function'&&p50IsSkippedV45(key))?p50PlanV42(item):null;
   const base=p50?p50.sets.length:item?.progMode==='531'?3:manual>0
     ?(wk?.dl?Math.min(3,manual):manual)
     :wk?.dl?3:(Number(item?.m?wk?.sM:wk?.sA)||4);
@@ -609,6 +609,7 @@ function p50ApplySessionV42(record,dayLists=getDayLists(),plates=(typeof getGym=
   for(const ex of record.exercises){
     const item=roster.find(it=>it&&it.id&&it.id===ex.rosterId);const lift=p50LiftOfV42(item,state);if(!lift||seen.has(lift.id))continue;
     const done=(ex.sets||[]).filter(s=>s&&s.done&&s.type!=='warmup');if(!done.length)continue;
+    if(typeof p50IsSkippedV45==='function'&&p50IsSkippedV45(ex.key)){const w=p50WorkoutV42(lift,state);changes.push({name:ex.name,lift:lift.name,from:`${w.workout.name} (${w.index+1}/${w.total})`,to:w.workout.name,label:'Danes brez programa · program ostane',skipped:true});continue;}
     if((state.log||[]).some(e=>e.sessionId===record.id&&e.liftId===lift.id))continue;
     seen.add(lift.id);
     const {program,index,workout,total}=p50WorkoutV42(lift,state),rows=(ex.sets||[]).filter(s=>s&&s.type!=='warmup').map(s=>({kg:s.kg,reps:s.reps,done:!!s.done}));
@@ -630,6 +631,39 @@ function p50UndoLastV42(state,liftId){
   state.log=state.log.slice(0,i).concat(state.log.slice(i+1));
   const h=(state.history||[]).map(x=>x.liftId+'|'+x.at).lastIndexOf(liftId+'|'+e.at);if(h>=0)state.history=state.history.slice(0,h).concat(state.history.slice(h+1));
   return e;
+}
+// --- 1.8.3: "Danes brez Program +50" (per workout instance) and load details ---
+// wt_p50_skip_v1 = {setKey:true}: that exercise in that workout runs without the
+// prescription and does not move its lift. Cleared for a workout once it is finished.
+const P50_SKIP_KEY='wt_p50_skip_v1';
+function p50SkipMapV45(){try{const m=JSON.parse(localStorage.getItem(P50_SKIP_KEY)||'{}');return m&&typeof m==='object'&&!Array.isArray(m)?m:{};}catch(e){return {};}}
+function p50IsSkippedV45(key){return !!(key&&p50SkipMapV45()[key]);}
+// Plates for one side (or the belt) of a total load: {used:[kg...], missing}; null below the bar.
+function p50PlatesV45(total,lift,plates){
+  const factor=lift.loadMode==='bodyweight'?1:2,base=lift.loadMode==='barbell'?lift.barWeight:0;
+  if(!(p50NumV42(total)>=base))return null;
+  const coins=[...new Set((plates&&plates.length?plates:[1.25,2.5,5,10,20,25]).map(v=>Math.round(Number(v)*100)).filter(v=>v>0))].sort((a,b)=>b-a);
+  const want=Math.round((p50NumV42(total)-base)/factor*100),inf=1e9,min=new Array(want+1).fill(inf),last=new Array(want+1).fill(0);min[0]=0;
+  for(let a=1;a<=want;a++)for(const c of coins)if(c<=a&&min[a-c]+1<min[a]){min[a]=min[a-c]+1;last[a]=c;}
+  let n=want;while(n>0&&min[n]===inf)n--;const used=[];for(let x=n;x>0;){const c=last[x];if(!c)break;used.push(c/100);x-=c;}
+  return {used,side:(want/100),missing:Math.max(0,(want-n)/100)};
+}
+function p50PlateTextV45(total,lift,plates){
+  const p=p50PlatesV45(total,lift,plates),f=v=>String(v).replace('.',',');
+  if(!p)return 'pod težo droga';
+  if(!p.used.length)return lift.loadMode==='machine'?'brez kolutov':lift.loadMode==='bodyweight'?'brez dodatne teže':'samo drog';
+  const counts={};p.used.forEach(v=>{counts[v]=(counts[v]||0)+1;});
+  return Object.entries(counts).sort((a,b)=>Number(b[0])-Number(a[0])).map(([v,c])=>(c>1?c+'×':'')+f(v)).join(' + ')+(p.missing>0.01?` (+ ${f(p.missing)} manjka)`:'');
+}
+// Warm-up sets before the first work set, as in Program +50.
+function p50WarmupsV45(lift,firstKg,plates){
+  const step=p50StepV42(lift,plates),out=[],first=p50NumV42(firstKg);
+  const round=v=>p50RoundAvailableV42(v,lift,plates);
+  if(lift.loadMode==='bodyweight'){[[0,8],[round(first*0.5),5],[round(first*0.7),3],[round(first*0.85),1]].forEach(([w,reps])=>{const kg=Math.min(w,Math.max(0,first-step));if(kg>=0&&!out.some(a=>a.kg===kg))out.push({kg,reps});});return out;}
+  if(lift.loadMode==='machine'){if(first<=step*2)return out;[[0.4,8],[0.6,5],[0.8,3]].forEach(([f,reps])=>{const kg=round(first*f);if(kg>0&&kg<first&&!out.some(a=>a.kg===kg))out.push({kg,reps});});return out;}
+  if(first<=lift.barWeight)return out;
+  [[lift.barWeight,8],[round(first*0.5),5],[round(first*0.7),3],[round(first*0.85),1]].forEach(([w,reps])=>{const kg=Math.min(w,first-step);if(kg>=lift.barWeight&&!out.some(a=>a.kg===kg))out.push({kg,reps});});
+  return out;
 }
 // ============== PROFIL SISTEM ==============
 function getActiveProfile(){return localStorage.getItem('wt_profile')||'cut';}
@@ -1371,7 +1405,7 @@ function mergeSessions(current,incoming){
   const map=new Map();[...(current||[]),...(incoming||[])].forEach(x=>{if(!x||typeof x!=='object')return;const k=x.id||[x.date,x.dayName,x.startISO||x.startTime,x.durationMin].join('|');map.set(k,x);});
   return [...map.values()].sort((a,b)=>String(b.startISO||b.date||'').localeCompare(String(a.startISO||a.date||'')));
 }
-const MANAGED_LOCAL_KEYS=[...Object.values(LS),'wt_program50_v1','wt_sugs6','wt_bwgoal','wt_alarm6','wt_collars_kg','wt_exswap','wt_extra_ex','wt_hidden_ex','wt_daylist_cut','wt_daylist_bulk','wt_daylist_shared_v16','wt_daylist_migration_v16','wt_program_meta_shared_v16','wt_ex_ordernames','wt_rep_prs','wt_phases','wt_profile','wt_531tm','wt_531offset','wt_goals','wt_daylog','wt_custom_ex','wt_kg_step','wt_reps_step','wt_colors','wt_custom_rest','wt_default_rest','wt_compact','wt_gym_mode','wt_active_ex','wt_active_timer'];
+const MANAGED_LOCAL_KEYS=[...Object.values(LS),'wt_program50_v1','wt_p50_skip_v1','wt_sugs6','wt_bwgoal','wt_alarm6','wt_collars_kg','wt_exswap','wt_extra_ex','wt_hidden_ex','wt_daylist_cut','wt_daylist_bulk','wt_daylist_shared_v16','wt_daylist_migration_v16','wt_program_meta_shared_v16','wt_ex_ordernames','wt_rep_prs','wt_phases','wt_profile','wt_531tm','wt_531offset','wt_goals','wt_daylog','wt_custom_ex','wt_kg_step','wt_reps_step','wt_colors','wt_custom_rest','wt_default_rest','wt_compact','wt_gym_mode','wt_active_ex','wt_active_timer'];
 function clearManagedData(){MANAGED_LOCAL_KEYS.forEach(k=>localStorage.removeItem(k));}
 async function restoreBackupObjectP1(rawBackup,opts={}){
   if(stRun||window.v6RecoveryPending||localStorage.getItem('wt_active_sess'))throw new Error('Najprej zaključi ali obnovi aktivni trening.');

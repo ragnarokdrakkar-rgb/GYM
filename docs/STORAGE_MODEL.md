@@ -241,6 +241,7 @@ const V6_KEYS={
 
 
 - `wt_program50_v1` — Program +50 state (1.8.0): `{version:1,programs,lifts,order,history,log}`. A roster item links to a lift with `p50:{lift:id}`; its set count, kg and reps come from the lift's next workout (`p50PlanV42` in workout-model.js), and finishing a workout advances the lift (`p50ApplySessionV42`, idempotent per session+lift, undo via `p50UndoLastV42`). Exported/restored as `program50`; cleared by a replace restore.
+- `wt_p50_skip_v1` — `{setKey:true}` (1.8.3): "Danes brez Program +50" for one exercise in one workout; that workout ignores the prescription and does not move the lift. Entries of a workout are removed when it is finished. Not exported; cleared by a replace restore.
 
 ## 4. Profile, phase and misc single-value keys
 
