@@ -150,7 +150,7 @@ test('1.8.3: load details like Program +50 — plates per side, belt, machine, w
   assert.equal(JSON.stringify(c.p50WarmupsV45(bar,77.5,plates).map(w=>w.kg+'x'+w.reps)),'["20x8","40x5","55x3","65x1"]');
   assert.equal(JSON.stringify(c.p50WarmupsV45(belt,20,plates).map(w=>w.kg+'x'+w.reps)),'["0x8","10x5","13.75x3","17.5x1"]');
   assert.equal(c.p50WarmupsV45(bar,20,plates).length,0,'no warm-up at bar weight');
-  assert.match(shell,/\$\{pending&&\(e\.p50\|\|window\.WTReleasePatchV13\?\.plateEnabled\(e\.key\)\)\?'<div class="cg-plates" aria-live="polite"><\/div>':''\}/);
+  assert.match(shell,/\$\{pending&&!e\.p50&&window\.WTReleasePatchV13\?\.plateEnabled\(e\.key\)\?'<div class="cg-plates" aria-live="polite"><\/div>':''\}/,'1.8.7: a linked exercise shows its load only on the drawn bar');
 });
 
 test('1.8.4: the current set draws its load (bar / belt / machine) with the plate text, updated while typing',()=>{
@@ -188,9 +188,28 @@ test('1.8.6: a workout that differs from the prescription (sets added/removed, s
   assert.equal(JSON.stringify(dev(plan,[],-1)),'{"extra":-1,"changed":[],"any":true}','one set removed: 4 instead of 5');
   const rows=[{kg:'137.5',reps:'5',done:true},{kg:'152.5',reps:'7',done:false,manual:true},{kg:'150',reps:'',done:false,manual:true},{kg:'165',reps:'2',done:false,manual:true},{kg:'99',reps:'9',done:false}];
   assert.equal(JSON.stringify(dev(plan,rows,0).changed),'[1,2]','hand-planned 7 reps and 150 kg; same values or non-manual rows are not flagged');
-  assert.match(shell,/<p class="cg-p50-presc">Predpis: \$\{n\}/);
-  assert.match(shell,/Ne po programu: \$\{devText\}\. \$\{button\('p50-reset','Nazaj na program'/);
+  assert.match(shell,/\$\{dev\.any\?`<div class="cg-p50-dev"><p>Ne po programu: \$\{devText\}\.<\/p><p class="cg-p50-presc">Predpis: \$\{n\}/,'1.8.7: the prescription only inside the warning');
+  assert.match(shell,/<\/p>\$\{button\('p50-reset','Nazaj na program'/);
   const reset=shell.slice(shell.indexOf("else if(act==='p50-reset')"),shell.indexOf("\n",shell.indexOf("else if(act==='p50-reset')")));
   assert.match(reset,/rows=\(all\[ex\.key\]\|\|\[\]\)\.map\(r=>r&&r\.done\?r:\{kg:'',reps:'',done:false\}\)/,'done sets stay, the rest is cleared');
   assert.match(reset,/const counts=getSetCounts\(\);delete counts\[ex\.key\];/,'added/removed sets are undone');
+});
+
+test('1.8.7: Focus for a linked exercise is one line; warm-ups, test rule and prescription only when they matter',()=>{
+  const a=shell.indexOf('  function p50LineV42(e){'),body=shell.slice(a,shell.indexOf('  function exerciseNoteV41(e){'));
+  const plan={lift:{loadMode:'barbell',barWeight:20,increment:2.5},program:{name:'Program +50 · 14 treningov',kind:'plus50',basis:'oneRm'},workout:{name:'Trening 10'},index:9,total:14,basis:200,
+    sets:[{kg:190,reps:'3'},{kg:190,reps:'3'},{kg:205,reps:'2'},{kg:205,reps:'2'},{kg:215,reps:'',repsText:'max',type:'test'}]};
+  const c=vm.createContext({esc:s=>String(s),fmt:n=>String(n).replace('.',','),getGym:()=>({plates:[1.25,2.5,5,10,20,25]}),getExtraSets:()=>0,
+    button:(act,label)=>`<button data-act="${act}">${label}</button>`});
+  vm.runInContext(core,c);vm.runInContext(shell.slice(shell.indexOf('function p50DeviationV47('),shell.indexOf('\n}\n',shell.indexOf('function p50DeviationV47('))+3),c);vm.runInContext(body,c);
+  const at=(i,extra={})=>c.p50LineV42({key:'k',p50:plan,rows:[],done:i,target:5,pending:{setIndex:i,complete:false},...extra});
+  const first=at(0);
+  assert.match(first,/^<p class="cg-p50-line"><b>Program \+50<\/b> · Trening 10 \(10\/14\) · 1RM 200 kg<\/p><p class="cg-p50-load">Ogrevanje: <span>drog×8 · 95×5 · 132,5×3 · 162,5×1<\/span><\/p>$/,'before set 1: program line + warm-ups only');
+  assert.doesNotMatch(first,/Predpis|Drog 20 kg|Test serija/);
+  assert.equal(at(2),'<p class="cg-p50-line"><b>Program +50</b> · Trening 10 (10/14) · 1RM 200 kg</p>','mid-workout: one line');
+  assert.match(at(4),/Test serija: vpiši dosežene ponovitve/,'the rule on the test set');
+  assert.match(at(2,{rows:[{},{},{kg:'205',reps:'6',manual:true}]}),/Ne po programu: ročno spremenjeno: serija 3\.<\/p><p class="cg-p50-presc">Predpis: 5 serij · 190×3 · 190×3 · 205×2 · 205×2 · 215×max T<\/p><button data-act="p50-reset">/);
+  const fm=shell.slice(shell.indexOf('  function focusMeta(e){'),shell.indexOf('  function loadVizV46('));
+  assert.match(fm,/if\(e\.p50\)return p50LineV42\(e\)\+exerciseNoteV41\(e\);/,'no "Cilj n serij · Zadnjič" line above a linked exercise');
+  assert.doesNotMatch(shell.slice(shell.indexOf('  function updatePlates(){'),shell.indexOf('  function closeSheet(')),/p50PlateTextV45/,'no second plate text under the table');
 });
