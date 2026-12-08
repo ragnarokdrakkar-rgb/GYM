@@ -281,7 +281,7 @@ if(typeof document!=='undefined'&&document.documentElement.dataset.ui==='compact
   }
   function activeExercise(){return workoutCache.find(e=>e.key===state.active)||workoutCache[0];}
   // Program +50: a carried value (copied from the previous set) never hides the prescribed weight.
-  function valuesForSetV42(e){const v=valuesFor(e);if(!e.p50)return v;const typed=draft.get(e.key);if(typed&&typed.index===v.index)return v;const row=e.rows[v.index]||{};return row.carried&&!row.manual?{...v,kg:'',reps:''}:v;}
+  function valuesForSetV42(e){const v=valuesFor(e);if(!e.p50)return v;const typed=draft.get(e.key);if(typed&&typed.index===v.index)return v;const row=e.rows[v.index]||{};return row.manual?v:{...v,kg:'',reps:''};}
   function setSuggestionV42(e,i){if(e.p50){const st=e.p50.sets[i];return st?{kg:String(st.kg),reps:String(st.reps)}:null;}return lastSuggestionV41(e.last);}
   function setTypeMarkV42(e,i){const t=e.p50?.sets[i]?.type;return t==='test'?'<i class="cg-settype test" title="Test serija: vpiši dosežene ponovitve">T</i>':t==='negative'?'<i class="cg-settype neg" title="Negativna serija">N</i>':'';}
   function valuesFor(e){const p=e.pending||{};const saved=draft.get(e.key);return saved&&saved.index===p.setIndex?saved:{index:p.setIndex,kg:p.kg??'',reps:p.reps??'',rpe:p.rpe??''};}
@@ -299,9 +299,9 @@ if(typeof document!=='undefined'&&document.documentElement.dataset.ui==='compact
       const v=valuesForSetV42(e),sug=setSuggestionV42(e,i),blank=x=>x===undefined||x===null||String(x).trim()==='';
       const kgSug=sug&&blank(v.kg)?sug.kg:'',repsSug=sug&&blank(v.reps)?sug.reps:'';
       const field=(name,label,val,hint,extra)=>`<input aria-label="${label}${planNote}${hint?', predlog '+esc(hint)+' iz zadnjega treninga':''}" data-field="${name}" ${extra} value="${esc(val)}"${hint?` placeholder="${esc(hint)}" data-suggested="1"`:' required'}>`;
-      return `<form data-log-form class="cg-setrow2 current${manual?' manual':''}${kgSug||repsSug?' suggested':''}"><span class="cg-setrow-num">${i+1}${manualMark(row)}${setTypeMarkV42(e,i)}</span>${field('kg','Kilogrami',v.kg,kgSug,'type="number" inputmode="decimal" min="0" max="2000" step="any"')}${field('reps','Ponovitve',v.reps,repsSug,'type="number" inputmode="numeric" min="1" max="1000" step="1"')}<button type="submit" class="cg-setrow-tick cg-tick-current" aria-label="Zabeleži serijo ${i+1}" ${busy?'disabled':''}>${icon('check')}</button>${steppers()}<label class="cg-setrow-extra cg-rpe-field">RPE (neobvezno)<input aria-label="RPE" data-field="rpe" type="number" inputmode="decimal" min="5" max="10" step="0.5" placeholder="—" value="${esc(v.rpe)}"></label></form>`;
+      return `<form data-log-form class="cg-setrow2 current${manual?' manual':''}${kgSug||repsSug?' suggested':''}"><span class="cg-setrow-num">${i+1}${manualMark(row)}${setTypeMarkV42(e,i)}</span>${field('kg','Kilogrami',v.kg,kgSug,'type="number" inputmode="decimal" min="0" max="2000" step="any"')}${field('reps','Ponovitve',v.reps,repsSug,'type="number" inputmode="numeric" min="1" max="1000" step="1"')}<button type="submit" class="cg-setrow-tick cg-tick-current" aria-label="Zabeleži serijo ${i+1}" ${busy?'disabled':''}>${icon('check')}</button>${steppers()}${e.p50?`<div class="cg-loadviz" data-loadviz aria-live="polite">${loadVizV46(e.p50.lift,blank(v.kg)?kgSug:v.kg)}</div>`:''}<label class="cg-setrow-extra cg-rpe-field">RPE (neobvezno)<input aria-label="RPE" data-field="rpe" type="number" inputmode="decimal" min="5" max="10" step="0.5" placeholder="—" value="${esc(v.rpe)}"></label></form>`;
     }
-    const plan=e.p50?.sets[i],hint=plan?{kg:plan.kg,reps:plan.reps||plan.repsText}:valuesFor(e);return `<div class="cg-setrow2 planned${manual?' manual':''}"><span class="cg-setrow-num">${i+1}${manualMark(row)}${setTypeMarkV42(e,i)}</span><input type="number" inputmode="decimal" min="0" max="2000" step="any" aria-label="Serija ${i+1} kg${planNote}" data-plan-index="${i}" data-plan-field="kg" value="${esc(plan&&row.carried&&!row.manual?'':row.kg??'')}" placeholder="${esc(hint.kg??'')}"><input type="number" inputmode="numeric" min="1" max="1000" step="1" aria-label="Serija ${i+1} ponovitve${planNote}" data-plan-index="${i}" data-plan-field="reps" value="${esc(plan&&row.carried&&!row.manual?'':row.reps??'')}" placeholder="${esc(hint.reps??'')}"><span class="cg-setrow-tick empty" aria-hidden="true"></span></div>`;
+    const plan=e.p50?.sets[i],hint=plan?{kg:plan.kg,reps:plan.reps||plan.repsText}:valuesFor(e);return `<div class="cg-setrow2 planned${manual?' manual':''}"><span class="cg-setrow-num">${i+1}${manualMark(row)}${setTypeMarkV42(e,i)}</span><input type="number" inputmode="decimal" min="0" max="2000" step="any" aria-label="Serija ${i+1} kg${planNote}" data-plan-index="${i}" data-plan-field="kg" value="${esc(plan&&!row.manual?'':row.kg??'')}" placeholder="${esc(hint.kg??'')}"><input type="number" inputmode="numeric" min="1" max="1000" step="1" aria-label="Serija ${i+1} ponovitve${planNote}" data-plan-index="${i}" data-plan-field="reps" value="${esc(plan&&!row.manual?'':row.reps??'')}" placeholder="${esc(hint.reps??'')}"><span class="cg-setrow-tick empty" aria-hidden="true"></span></div>`;
   }
   function setTable(e){
     const p=e.pending,cur=p&&!p.complete?p.setIndex:-1;
@@ -413,6 +413,19 @@ if(typeof document!=='undefined'&&document.documentElement.dataset.ui==='compact
     const target=e.item.targetReps&&!e.p50?`${e.target} × ${esc(e.item.targetReps)}`:`${e.target} ${e.target===1?'serija':e.target===2?'seriji':e.target<5?'serije':'serij'}`;
     const last=e.last?` <span class="cg-focus-last">· Zadnjič ${fmt(e.last.kg)} kg × ${esc(e.last.reps)}${e.last.rpe?' · RPE '+esc(e.last.rpe):''}</span>`:'';
     return `<div class="cg-focus-meta">Cilj <b>${target}</b>${last}</div>${p50LineV42(e)}${exerciseNoteV41(e)}`;
+  }
+  // 1.8.4: the current set's load drawn like on the bar: plates per side (largest inside),
+  // a single stack on the belt, or both horns of a machine; text under it.
+  function loadVizV46(lift,kg){
+    const total=Number(String(kg??'').replace(',','.'))||0,plates=getGym().plates,info=p50PlatesV45(total,lift,plates),text=p50PlateTextV45(total,lift,plates);
+    if(!total)return '<p class="cg-loadviz-text">Vpiši težo za prikaz plošč.</p>';
+    const disc=v=>`<i class="cg-disc" data-w="${String(v).replace('.','_')}" title="${fmt(v)} kg"></i>`;
+    const side=(info?info.used:[]).map(disc).join('');
+    const pic=lift.loadMode==='bodyweight'?`<div class="cg-bar belt"><span class="cg-belt"></span><span class="cg-stack">${side}</span></div>`
+      :lift.loadMode==='machine'?`<div class="cg-bar machine"><span class="cg-side left">${[...(info?info.used:[])].reverse().map(disc).join('')}</span><span class="cg-frame"></span><span class="cg-side">${side}</span></div>`
+      :`<div class="cg-bar"><span class="cg-sleeve"></span><span class="cg-side left">${[...(info?info.used:[])].reverse().map(disc).join('')}</span><span class="cg-shaft"></span><span class="cg-side">${side}</span><span class="cg-sleeve"></span></div>`;
+    const label=lift.loadMode==='bodyweight'?`Na pas: ${esc(text)}`:`Na stran: ${esc(text)}${lift.loadMode==='barbell'?` · drog ${fmt(lift.barWeight)} kg`:' · naprava'}`;
+    return pic+`<p class="cg-loadviz-text">${label}</p>`;
   }
   function p50LineV42(e){
     const pl=e?.p50;if(!pl&&e?.p50Off){const o=e.p50Off;return `<p class="cg-p50-line cg-p50-off"><b>Program +50</b> danes izključen · ostane ${esc(o.workout.name)} (${o.index+1}/${o.total}). ${button('p50-skip','Vključi','cg-link',`data-key="${esc(e.key)}"`)}</p>`;}
@@ -666,7 +679,8 @@ if(typeof document!=='undefined'&&document.documentElement.dataset.ui==='compact
     if(route!==renderedRoute){window.scrollTo({top:0});renderedRoute=route;}else window.scrollTo({top:oldScroll});
   }
   function queue(){if(queued||!root)return;queued=true;requestAnimationFrame(()=>{queued=false;const focused=root.getRootNode().activeElement;if(!dialog.open&&!(main.contains(focused)&&focused?.matches('input,textarea,select')))render();});}
-  function updatePlates(){const el=$('.cg-plates'),e=activeExercise();if(!el||!e)return;if(getV6Settings().plateCalculator===false){el.innerHTML=button('equipment','Kalkulator plošč je izklopljen · nastavi');return;}const field=$('[data-field="kg"]');if(e.p50){const lift=e.p50.lift,kg=Number(field?.value||field?.placeholder||valuesFor(e).kg)||0,txt=p50PlateTextV45(kg,lift,getGym().plates);el.innerHTML=`${lift.loadMode==='bodyweight'?`Na pas: ${esc(txt)}`:`Na stran: ${esc(txt)}`}${kg>0?`<br>${lift.loadMode==='barbell'?`Drog ${fmt(lift.barWeight)} kg · `:lift.loadMode==='machine'?'Naprava · ':''}skupaj ${fmt(kg)} kg`:''} ${button('equipment','Plošče')}`;return;}
+  function updatePlates(){const el=$('.cg-plates'),e=activeExercise(),vz=$('[data-loadviz]');if(e?.p50&&vz){const f=$('[data-field="kg"]');vz.innerHTML=loadVizV46(e.p50.lift,f?.value||f?.placeholder||'');}if(!el||!e)return;if(getV6Settings().plateCalculator===false){el.innerHTML=button('equipment','Kalkulator plošč je izklopljen · nastavi');return;}const field=$('[data-field="kg"]');
+    if(e.p50){const lift=e.p50.lift,kg=Number(field?.value||field?.placeholder||valuesFor(e).kg)||0,txt=p50PlateTextV45(kg,lift,getGym().plates);el.innerHTML=`${lift.loadMode==='bodyweight'?`Na pas: ${esc(txt)}`:`Na stran: ${esc(txt)}`}${kg>0?`<br>${lift.loadMode==='barbell'?`Drog ${fmt(lift.barWeight)} kg · `:lift.loadMode==='machine'?'Naprava · ':''}skupaj ${fmt(kg)} kg`:''} ${button('equipment','Plošče')}`;return;}
     const kg=Number(field?.value||valuesFor(e).kg),p=calcPlatesFor(kg);el.innerHTML=`${p?`Na stran: ${esc(p.each)}<br>Palica ${fmt(p.bar)} kg · skupaj ${fmt(p.total)} kg`:kg>0?'Teže ni mogoče sestaviti z izbranimi ploščami.':'Vnesi težo za izračun plošč.'} ${button('equipment','Oprema')}`;}
   function closeSheet(cancel=true){dialog.close();const callback=modalCancel;modalSave=null;modalCancel=null;if(cancel&&callback)callback();}
   function sheet(title,body,save,ok='Shrani',cancel,soloOk=false){
@@ -1177,7 +1191,7 @@ if(typeof document!=='undefined'&&document.documentElement.dataset.ui==='compact
     root.addEventListener('focusout',()=>setTimeout(()=>{if(!typingField(root.getRootNode().activeElement))root.classList.remove('cg-typing');},0));
     window.visualViewport?.addEventListener('resize',()=>revealField(root.getRootNode().activeElement));
     message.addEventListener('click',()=>{if(message.classList.contains('cg-message-error')){message.textContent='';message.classList.remove('cg-message-error');clearTimeout(message._timer);}});
-    root.addEventListener('input',event=>{const el=event.target,e=activeExercise();if(el.dataset.field&&e){const values=valuesFor(e);draft.set(e.key,{...values,[el.dataset.field]:el.value});updatePlates();}});
+    root.addEventListener('input',event=>{const el=event.target,e=activeExercise();if(el.dataset.field&&e){const values=valuesForSetV42(e);draft.set(e.key,{...values,[el.dataset.field]:el.value});updatePlates();}});
     root.addEventListener('change',event=>{const el=event.target,e=activeExercise();try{
       if(el.hasAttribute('data-plan-index')){if(!el.reportValidity())return;const index=Number(el.dataset.planIndex),row=e.rows[index]||{};savePlanAction(e,{type:'edit',values:[{index,kg:el.dataset.planField==='kg'?el.value:row.kg??'',reps:el.dataset.planField==='reps'?el.value:row.reps??''}]},false);workoutCache=currentRows();const next=valuesFor(activeExercise());for(const field of ['kg','reps','rpe']){const input=$(`[data-field="${field}"]`);if(input)input.value=next[field]??'';}updatePlates();return;}
       if(el.hasAttribute('data-history-date'))selectDate(el.value);

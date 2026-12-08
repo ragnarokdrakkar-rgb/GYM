@@ -99,7 +99,8 @@ test('backups carry Program +50, a replace restore writes or clears it, and the 
   assert.match(backup,/if\(backup\.program50&&typeof backup\.program50==='object'\)\{if\(typeof p50NormalizeV42==='function'\)p50NormalizeV42\(backup\.program50\);put\('wt_program50_v1',backup\.program50\);\}/);
   assert.match(read('src/app/gym-session-core.js'),/const MANAGED_LOCAL_KEYS=\[\.\.\.Object\.values\(LS\),'wt_program50_v1','wt_p50_skip_v1',/);
   assert.match(shell,/rows:saved,pending,last,rest:restForEx\(item\.id,name,item\.r\|\|90\),p50:item\.p50&&!p50IsSkippedV45\(key\)\?p50PlanV42\(item\):null,p50Off:item\.p50&&p50IsSkippedV45\(key\)\?p50PlanV42\(item\):null\};/);
-  assert.match(shell,/return row\.carried&&!row\.manual\?\{\.\.\.v,kg:'',reps:''\}:v;/,'a value carried from the previous set never hides the prescribed weight');
+  assert.match(shell,/return row\.manual\?v:\{\.\.\.v,kg:'',reps:''\};/,'only a value the user planned by hand or typed now hides the prescription (not carried, not pre-filled)');
+  assert.match(shell,/if\(el\.dataset\.field&&e\)\{const values=valuesForSetV42\(e\);draft\.set\(/,'typing one field never pulls a pre-filled value into the other');
   assert.match(shell,/if\(rec\)\{const p50=applyP50AfterSessionV42\(rec\);render\(\);workoutSummaryV41\(rec,p50\);return;\}/);
 });
 
@@ -150,4 +151,18 @@ test('1.8.3: load details like Program +50 — plates per side, belt, machine, w
   assert.equal(JSON.stringify(c.p50WarmupsV45(belt,20,plates).map(w=>w.kg+'x'+w.reps)),'["0x8","10x5","13.75x3","17.5x1"]');
   assert.equal(c.p50WarmupsV45(bar,20,plates).length,0,'no warm-up at bar weight');
   assert.match(shell,/\$\{pending&&\(e\.p50\|\|window\.WTReleasePatchV13\?\.plateEnabled\(e\.key\)\)\?'<div class="cg-plates" aria-live="polite"><\/div>':''\}/);
+});
+
+test('1.8.4: the current set draws its load (bar / belt / machine) with the plate text, updated while typing',()=>{
+  const a=shell.indexOf('  function loadVizV46(');const c=vm.createContext({esc:s=>String(s),fmt:n=>String(n).replace('.',','),getGym:()=>({plates:[1.25,2.5,5,10,20,25]})});
+  vm.runInContext(core,c);vm.runInContext(shell.slice(a,shell.indexOf('\n  }\n',a)+4),c);
+  const bar=c.loadVizV46({loadMode:'barbell',barWeight:20},'77.5');
+  assert.match(bar,/<div class="cg-bar"><span class="cg-sleeve"><\/span><span class="cg-side left">(<i class="cg-disc"[^>]*><\/i>){3}<\/span><span class="cg-shaft"><\/span><span class="cg-side">(<i class="cg-disc"[^>]*><\/i>){3}<\/span>/);
+  assert.match(bar,/data-w="25"[^]*data-w="2_5"[^]*data-w="1_25"/,'largest plate next to the centre on the right side');
+  assert.match(bar,/Na stran: 25 \+ 2,5 \+ 1,25 · drog 20 kg/);
+  assert.match(c.loadVizV46({loadMode:'bodyweight',barWeight:0},'22.5'),/class="cg-bar belt"[^]*Na pas: 20 \+ 2,5/);
+  assert.match(c.loadVizV46({loadMode:'machine',barWeight:0},'50'),/class="cg-bar machine"[^]*Na stran: 25 · naprava/);
+  assert.match(c.loadVizV46({loadMode:'barbell',barWeight:20},''),/Vpiši težo/);
+  assert.match(shell,/\$\{e\.p50\?`<div class="cg-loadviz" data-loadviz aria-live="polite">\$\{loadVizV46\(e\.p50\.lift,blank\(v\.kg\)\?kgSug:v\.kg\)\}<\/div>`:''\}/);
+  assert.match(shell,/function updatePlates\(\)\{const el=\$\('\.cg-plates'\),e=activeExercise\(\),vz=\$\('\[data-loadviz\]'\);if\(e\?\.p50&&vz\)/);
 });

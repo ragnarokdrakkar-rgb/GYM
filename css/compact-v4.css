@@ -562,3 +562,24 @@
 #cg-app .cg-p50-load span{color:var(--cg-text);}
 #cg-app .cg-p50-off b{color:var(--cg-dim);}
 #cg-app .cg-p50-off .cg-link{color:var(--cg-accent);font-weight:600;padding:4px 0;min-height:32px;}
+/* 1.8.4: current set's load drawn (bar / belt / machine), visible without scrolling. */
+#cg-app .cg-loadviz{grid-column:2/4;display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 0 2px;}
+#cg-app .cg-bar{display:flex;align-items:center;justify-content:center;height:46px;width:100%;}
+#cg-app .cg-bar .cg-shaft{height:4px;flex:1 1 auto;max-width:120px;background:var(--cg-dim);border-radius:2px;}
+#cg-app .cg-bar .cg-sleeve{height:6px;width:18px;background:var(--cg-muted);border-radius:2px;}
+#cg-app .cg-bar .cg-side{display:flex;align-items:center;gap:1px;min-height:6px;padding:0 1px;background:linear-gradient(var(--cg-muted),var(--cg-muted)) center/100% 6px no-repeat;}
+#cg-app .cg-bar.machine .cg-frame{width:60px;height:30px;border:2px solid var(--cg-line2);border-radius:6px;margin:0 6px;}
+#cg-app .cg-bar.belt{flex-direction:column;height:auto;}
+#cg-app .cg-bar.belt .cg-belt{width:70px;height:6px;border-radius:3px;background:var(--cg-muted);}
+#cg-app .cg-bar.belt .cg-stack{display:flex;flex-direction:column;align-items:center;gap:1px;margin-top:2px;}
+#cg-app .cg-bar.belt .cg-disc{height:6px!important;width:calc(var(--d,40px));}
+#cg-app .cg-disc{display:block;width:8px;height:44px;border-radius:2px;background:#9aa3ad;border:1px solid rgba(0,0,0,.35);--d:40px;}
+#cg-app .cg-disc[data-w="25"]{height:44px;background:#d93434;--d:54px;}
+#cg-app .cg-disc[data-w="20"]{height:44px;background:#2f6fd6;--d:50px;}
+#cg-app .cg-disc[data-w="15"]{height:38px;background:#e2b616;--d:46px;}
+#cg-app .cg-disc[data-w="10"]{height:32px;background:#2fa84f;--d:42px;}
+#cg-app .cg-disc[data-w="5"]{height:26px;width:6px;background:#e9e9e9;--d:36px;}
+#cg-app .cg-disc[data-w="2_5"]{height:22px;width:5px;background:#3a3a3a;--d:30px;}
+#cg-app .cg-disc[data-w="1_25"]{height:18px;width:4px;background:#b9c0c7;--d:24px;}
+#cg-app .cg-disc[data-w="0_5"],#cg-app .cg-disc[data-w="0_25"]{height:14px;width:3px;background:#b9c0c7;--d:18px;}
+#cg-app .cg-loadviz-text{margin:0;font-size:12.5px;color:var(--cg-muted);text-align:center;}
