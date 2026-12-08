@@ -114,3 +114,12 @@ test('1.8.1: a pasted Program +50 backup is accepted (BOM, spaces, text around i
   assert.match(shell,/const next=p50NormalizeV42\(p50ParsePastedV43\(data\.get\('json'\)\)\);\n\s*p50MappingSheetV42\(next\);/,'pasted text goes through the same validation and mapping as a file');
   assert.match(shell,/button\('p50-paste','Prilepi kopijo Program \+50','cg-action cg-full'\)/);
 });
+
+test('1.8.2: the same lift is recognised under another name on another day; similar but different lifts are not',()=>{
+  const c=vm.createContext({});vm.runInContext(shell,c);const core=c.p50CoreNameV44;
+  for(const [a,b] of [['Barbell Back Squat','Squat'],['Barbell squat','Squat'],['Počep','Squat'],['Mrtvi dvig','Deadlift'],['Overhead press — barbell','Military press'],['Weighted pull-ups','Pull Up'],['Triceps dips','Dips'],['Barbell bench press','Bench press'],['Incline bench press','Incline bench press']])assert.equal(core(a),core(b),a+' = '+b);
+  for(const [a,b] of [['Bulgarian Split Squat','Squat'],['Hack Squat','Squat'],['Romanian deadlift','Deadlift'],['Incline bench press','Bench press'],['Leg press','Squat']])assert.notEqual(core(a),core(b),a+' ≠ '+b);
+  const st={lifts:{squat:{id:'squat',name:'Squat'},hack:{id:'hack',name:'Hack Squat'}}};
+  assert.equal(c.p50MatchLiftV44('Barbell Back Squat',st).id,'squat');assert.equal(c.p50MatchLiftV44('Hack Squat',st).id,'hack');assert.equal(c.p50MatchLiftV44('Bulgarian Split Squat',st),null);assert.equal(c.p50MatchLiftV44('x',null),null);
+  assert.match(shell,/else if\(act==='p50-link-here'\)\{[^\n]*if\(!compactCanRemoveExerciseV34\(getSets\(\)\[ex\.key\]\)\)throw Error\('Vaja ima že potrjene serije\./,'never relinks an exercise with confirmed sets mid-workout');
+});

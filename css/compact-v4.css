@@ -553,3 +553,7 @@
 #cg-app .cg-p50-hist{margin:4px 0;font-size:13px;color:var(--cg-text);}
 #cg-app .cg-p50-hist small{display:block;color:var(--cg-muted);}
 #cg-app .cg-p50-paste{width:100%;min-height:150px;font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;white-space:pre;overflow:auto;}
+/* 1.8.2: Program +50 visible on Program/Trening rows; one-tap link for an unlinked twin. */
+#cg-app .cg-tagp50{margin-left:6px;}
+#cg-app .cg-p50-suggest{margin:4px 0 8px;font-size:12.5px;color:var(--cg-muted);}
+#cg-app .cg-p50-suggest .cg-link{color:var(--cg-accent);font-weight:600;padding:4px 0;min-height:32px;}
