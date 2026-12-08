@@ -291,13 +291,13 @@ function isDayComplete(cn,w,di){
   for(let ei=0;ei<list.length;ei++){
     const k=sdk(cn,w,di,ei);
     if(getHiddenEx()[k])continue; // skrite ne štejejo
+    if(typeof exerciseInProgramV36==='function'&&!exerciseInProgramV36(list[ei],cn,w))continue; // neaktivne / ne velja ta teden
     const sets=all[k];
     if(!sets||sets.length===0)return false;
-    // pričakovano št. serij — iz dejanske vaje na tej poziciji (ne iz mutiranega d.ex)
-    const base=wk.dl?3:(list[ei].m?wk.sM:wk.sA);
-    const n=Math.max(1,base+getExtraSets(k));
+    // 1.8.5: same count as the workout screen (roster sets, Program +50 workout — also in a deload week)
+    const n=exerciseTargetSetsV19(list[ei],wk,k);
     const slice=sets.slice(0,n);
-    if(slice.length===0||!slice.every(s=>s.done))return false;
+    if(slice.length<n||!slice.every(s=>s&&s.done))return false; // every target set must exist and be done
     anyDone=true;
   }
   return anyDone;

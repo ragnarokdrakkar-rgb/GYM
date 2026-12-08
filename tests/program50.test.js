@@ -166,3 +166,17 @@ test('1.8.4: the current set draws its load (bar / belt / machine) with the plat
   assert.match(shell,/\$\{e\.p50\?`<div class="cg-loadviz" data-loadviz aria-live="polite">\$\{loadVizV46\(e\.p50\.lift,blank\(v\.kg\)\?kgSug:v\.kg\)\}<\/div>`:''\}/);
   assert.match(shell,/function updatePlates\(\)\{const el=\$\('\.cg-plates'\),e=activeExercise\(\),vz=\$\('\[data-loadviz\]'\);if\(e\?\.p50&&vz\)/);
 });
+
+test('1.8.5: a day counts as finished by the same set count as the workout screen — Program +50 also in a deload week',()=>{
+  const store={wt_program50_v1:JSON.stringify(ctx().p50NormalizeV42(p50Backup()))};
+  let sets={};const list=[{id:'b',p50:{lift:'bench'}},{id:'c',n0:'Curl',targetSets:2},{id:'off',n0:'Off',programDisabled:true}];
+  const c=ctx(store,{getExtraSets:()=>0,getHiddenEx:()=>({}),buildDayExList:()=>list,getSets:()=>sets,sdk:(cn,w,d,e)=>`c${cn}w${w}d${d}e${e}`,cw:3,PROG:{weeks:[{},{},{},{dl:true,sM:3,sA:3}]}});
+  vm.runInContext(model.slice(model.indexOf('function exerciseValidForWeekV36('),model.indexOf('function activeWorkoutEntriesV19(')),c);
+  vm.runInContext(model.slice(model.indexOf('function exerciseTargetSetsV19('),model.indexOf('function nsf(')),c);
+  vm.runInContext(model.slice(model.indexOf('function isDayComplete('),model.indexOf('// Ali so vsi dnevi tedna dokončani?')),c);
+  const done=n=>Array.from({length:n},()=>({kg:'80',reps:'5',done:true}));
+  sets={c1w3d0e0:done(3),c1w3d0e1:done(2)};assert.equal(c.isDayComplete(1,3,0),false,'deload: 3 of the 5 Program +50 sets is not finished');
+  sets={c1w3d0e0:done(5),c1w3d0e1:done(2)};assert.equal(c.isDayComplete(1,3,0),true,'5 program sets + the roster\'s 2 sets; the inactive exercise is ignored');
+  sets={c1w3d0e0:done(5),c1w3d0e1:done(1)};assert.equal(c.isDayComplete(1,3,0),false,'the roster target (2) counts, not the deload default (3)');
+  assert.doesNotMatch(model.slice(model.indexOf('function isDayComplete('),model.indexOf('// Ali so vsi dnevi tedna dokončani?')),/wk\.dl\?3/);
+});
