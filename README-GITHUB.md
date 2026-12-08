@@ -1,14 +1,18 @@
-# Workout Tracker 1.8.6 — Program +50 v aplikaciji
+# Workout Tracker 1.8.7 — Program +50 v aplikaciji
 
 Android aplikacija in lokalno delujoči spletni vmesnik za zapisovanje treningov.
 
 ## Posodobitev na telefonu
 
 1. Če izvoz deluje, pred nadgradnjo shrani JSON kopijo zunaj aplikacije. Če odpove z napako »Polje sugs mora biti objekt«, ohrani podatke in lokalne posnetke ter znova izvozi kopijo po nadgradnji.
-2. Prenesi [APK izdaje 1.8.6](https://github.com/ragnarokdrakkar-rgb/GYM/releases/download/v1.8.6/Workout-Tracker-v1.8.6.apk) ali odpri [GitHub Releases](https://github.com/ragnarokdrakkar-rgb/GYM/releases/latest).
+2. Prenesi [APK izdaje 1.8.7](https://github.com/ragnarokdrakkar-rgb/GYM/releases/download/v1.8.7/Workout-Tracker-v1.8.7.apk) ali odpri [GitHub Releases](https://github.com/ragnarokdrakkar-rgb/GYM/releases/latest).
 3. Odpri APK in izberi **Posodobi**. Stare aplikacije ne odstranjuj in ne briši njenih podatkov.
 
-Identiteta paketa ostaja `com.kemal.workouttracker`; versionCode izdaje 1.8.6 je 89 (1.8.5 ni bila objavljena). APK mora biti podpisan z istim obstoječim ključem. Ključ in njegove nastavitve niso del repozitorija.
+Identiteta paketa ostaja `com.kemal.workouttracker`; versionCode izdaje 1.8.7 je 90. APK mora biti podpisan z istim obstoječim ključem. Ključ in njegove nastavitve niso del repozitorija.
+
+## Novo v 1.8.7
+
+- Fokus pri vajah Program +50 je očiščen: ena vrstica programa, ogrevanje samo pred prvo serijo, plošče samo na narisani palici, pravilo testne serije samo na testni seriji. Predpis se preverja v ozadju in se pokaže le, ko trening odstopa (»Ne po programu«).
 
 ## Novo v 1.8.6
 
