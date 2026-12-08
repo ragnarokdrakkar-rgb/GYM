@@ -102,3 +102,15 @@ test('backups carry Program +50, a replace restore writes or clears it, and the 
   assert.match(shell,/return row\.carried&&!row\.manual\?\{\.\.\.v,kg:'',reps:''\}:v;/,'a value carried from the previous set never hides the prescribed weight');
   assert.match(shell,/if\(rec\)\{const p50=applyP50AfterSessionV42\(rec\);render\(\);workoutSummaryV41\(rec,p50\);return;\}/);
 });
+
+test('1.8.1: a pasted Program +50 backup is accepted (BOM, spaces, text around it) and a cut-off copy gets a clear message',()=>{
+  const c=vm.createContext({});vm.runInContext(shell,c);
+  const json=JSON.stringify(p50Backup());
+  assert.equal(c.p50ParsePastedV43('﻿  '+json+'\n').schemaVersion,3);
+  assert.equal(c.p50ParsePastedV43('Program +50 varnostna kopija:\n'+json+'\nkonec').exerciseOrder.length,3);
+  assert.throws(()=>c.p50ParsePastedV43('   '),/Prilepi besedilo/);
+  assert.throws(()=>c.p50ParsePastedV43('hello'),/Kopiraj JSON → Kopiraj vse/);
+  assert.throws(()=>c.p50ParsePastedV43(json.slice(0,json.length-40)+'}'),/morda je odrezano/);
+  assert.match(shell,/const next=p50NormalizeV42\(p50ParsePastedV43\(data\.get\('json'\)\)\);\n\s*p50MappingSheetV42\(next\);/,'pasted text goes through the same validation and mapping as a file');
+  assert.match(shell,/button\('p50-paste','Prilepi kopijo Program \+50','cg-action cg-full'\)/);
+});

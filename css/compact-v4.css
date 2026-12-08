@@ -552,3 +552,4 @@
 #cg-app .cg-p50-map small{font-size:12px;color:var(--cg-muted);}
 #cg-app .cg-p50-hist{margin:4px 0;font-size:13px;color:var(--cg-text);}
 #cg-app .cg-p50-hist small{display:block;color:var(--cg-muted);}
+#cg-app .cg-p50-paste{width:100%;min-height:150px;font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;white-space:pre;overflow:auto;}

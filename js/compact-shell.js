@@ -139,6 +139,12 @@ function compactToastTimingV32(error){return error?null:3500;}
 // Last result as a suggestion for an empty current set: only a usable kg/reps pair.
 function lastSuggestionV41(last){if(!last||String(last.kg??'').trim()===''||String(last.reps??'').trim()==='')return null;const kg=Number(String(last.kg).replace(',','.')),reps=Number(last.reps);return Number.isFinite(kg)&&kg>=0&&kg<=2000&&Number.isInteger(reps)&&reps>=1&&reps<=1000?{kg:String(kg),reps:String(reps)}:null;}
 function withSuggestionV41(values,suggestion){if(!suggestion)return values;const blank=x=>x===undefined||x===null||String(x).trim()==='';return {...values,kg:blank(values.kg)?suggestion.kg:values.kg,reps:blank(values.reps)?suggestion.reps:values.reps};}
+// Pasted Program +50 backup text: tolerant of a BOM, whitespace and text around the JSON object.
+function p50ParsePastedV43(text){
+  const raw=String(text||'').replace(/^\uFEFF/,'').trim();if(!raw)throw new Error('Prilepi besedilo varnostne kopije.');
+  const a=raw.indexOf('{'),b=raw.lastIndexOf('}');if(a<0||b<a)throw new Error('Besedilo ni JSON. V Program +50 uporabi Več → Podatki → Kopiraj JSON → Kopiraj vse.');
+  try{return JSON.parse(raw.slice(a,b+1));}catch(e){throw new Error('Besedilo ni celoten JSON (morda je odrezano). V Program +50 tapni »Kopiraj vse« in prilepi znova.');}
+}
 // Horizontal swipe in Focus: 1 = next exercise (swipe left), -1 = previous, 0 = not a swipe.
 function compactSwipeDirV41(dx,dy,ms){if(!(ms<=700)||Math.abs(dx)<60||Math.abs(dx)<Math.abs(dy)*1.5)return 0;return dx<0?1:-1;}
 // Colour themes of the compact UI; id is stored as V6 settings.uiTheme (part of every backup).
@@ -697,9 +703,9 @@ if(typeof document!=='undefined'&&document.documentElement.dataset.ui==='compact
   function program50View(){
     const st=p50GetV42();
     const intro='<p class="cg-small">Vsaka vaja ima svoj 1RM, program in naslednji trening. Povezana vaja v treningu dobi serije, teže in ponovitve iz programa; ko zaključiš trening, gre program naprej, test serija pa popravi 1RM.</p>';
-    if(!st)return subHeader('Program +50','Prenos iz aplikacije Program +50.')+intro+'<div class="cg-card"><p class="cg-small">V aplikaciji Program +50 odpri Več → Podatki → Izvozi varnostno kopijo, nato tukaj izberi to datoteko (.json).</p>'+button('p50-import','Uvozi varnostno kopijo Program +50','cg-action cg-full')+'</div>';
+    if(!st)return subHeader('Program +50','Prenos iz aplikacije Program +50.')+intro+'<div class="cg-card"><p class="cg-small">V aplikaciji Program +50 odpri Več → Podatki → <b>Kopiraj JSON</b> → <b>Kopiraj vse</b>, nato tukaj tapni »Prilepi kopijo« in prilepi besedilo.</p>'+button('p50-paste','Prilepi kopijo Program +50','cg-action cg-full')+button('p50-import','Izberi datoteko .json','cg-quiet cg-full')+'</div>';
     const rows=st.order.map(id=>{const l=st.lifts[id],{program,workout,index,total}=p50WorkoutV42(l,st),links=p50LinksV42(id);return srow('p50-lift',l.name,`${program.name.split(' · ')[0]} · ${workout.name} (${index+1}/${total}) · ${program.basis==='trainingMax'?'TM '+fmt(l.trainingMax):'1RM '+fmt(l.oneRm)} kg · ${links.length?links.join(', '):'ni povezana s treningom'}`,'',`data-lift="${esc(id)}"`);}).join('');
-    return subHeader('Program +50','Programi za posamezne vaje.')+intro+`<div class="cg-section-label"><span>Vaje</span><span>tapni za urejanje</span></div><div class="cg-card">${rows}</div>`+'<p class="cg-footnote">Vajo povežeš tudi v Program → uredi vajo → Program +50. Isti dvig je lahko na več dnevih; program gre naprej ob vsakem treningu, kjer ga narediš.</p>'+button('p50-import','Uvozi znova iz Program +50 (zamenja te podatke)','cg-quiet cg-full');
+    return subHeader('Program +50','Programi za posamezne vaje.')+intro+`<div class="cg-section-label"><span>Vaje</span><span>tapni za urejanje</span></div><div class="cg-card">${rows}</div>`+'<p class="cg-footnote">Vajo povežeš tudi v Program → uredi vajo → Program +50. Isti dvig je lahko na več dnevih; program gre naprej ob vsakem treningu, kjer ga narediš.</p>'+`<div class="cg-two-fields">${button('p50-paste','Prilepi znova (zamenja)','cg-quiet')}${button('p50-import','Datoteka .json (zamenja)','cg-quiet')}</div>`;
   }
   function p50AutoMatchV42(name,options){
     const norm=s=>compactNameV26(String(s)).replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();
@@ -714,6 +720,13 @@ if(typeof document!=='undefined'&&document.documentElement.dataset.ui==='compact
     input.onchange=()=>{const file=input.files&&input.files[0];if(!file)return;if(file.size>20*1024*1024){notify('Datoteka je večja od 20 MB.',true);return;}
       const reader=new FileReader();reader.onload=()=>{try{const next=p50NormalizeV42(JSON.parse(String(reader.result)));p50MappingSheetV42(next);}catch(e){notify(e.message||'Datoteke ni mogoče prebrati.',true);}};reader.onerror=()=>notify('Datoteke ni mogoče prebrati.',true);reader.readAsText(file);};
     input.click();
+  }
+  function pasteP50V43(){
+    guardProgram();
+    sheet('Prilepi kopijo Program +50',`<p class="cg-small">V Program +50: Več → Podatki → Kopiraj JSON → Kopiraj vse. Nato dolgo pritisni v polje spodaj in izberi Prilepi.</p><textarea name="json" rows="8" class="cg-p50-paste" placeholder='{ "app": "Program +50", ... }' spellcheck="false" autocomplete="off" required></textarea>${button('p50-paste-clip','Prilepi iz odložišča','cg-quiet cg-full')}`,async data=>{
+      const next=p50NormalizeV42(p50ParsePastedV43(data.get('json')));
+      p50MappingSheetV42(next);
+    },'Naprej');
   }
   function p50MappingSheetV42(next){
     const meta=getProgramMetaV6(),cyc=getCyc().num,lists=getDayLists()||{},days=meta.days.map((d,i)=>({d,i})).filter(x=>!x.d.deleted&&x.d.active!==false);
@@ -1047,6 +1060,8 @@ if(typeof document!=='undefined'&&document.documentElement.dataset.ui==='compact
       else if(act==='toast-undo'){const u=lastLoggedV41;lastLoggedV41=null;message.textContent='';if(!u||Date.now()-u.at>20000)return;const rows=getSets()[u.key]||[];if(!rows[u.index]?.done)return;tgSet(u.key,u.index,cd,u.ei,u.cn);const t=currentTimerV6();if(t&&t.key===u.key){restNotifiedId=t.id;stopT(t.key);}window.WTFocusPatchV10.syncFromStorage(u.key);showDay(cd);state.active=u.key;render();notify('Serija razveljavljena. Teža in ponovitve ostanejo v polju.');return;}
       else if(act==='exercise-note'){editExerciseNoteV41();return;}
       else if(act==='p50-import'){importP50V42();return;}
+      else if(act==='p50-paste'){pasteP50V43();return;}
+      else if(act==='p50-paste-clip'){const area=dialog.querySelector('textarea[name="json"]');try{const t=await navigator.clipboard.readText();if(area&&t){area.value=t;notify('Besedilo prilepljeno.');}else notify('Odložišče je prazno.',true);}catch(e){notify('Telefon ne dovoli branja odložišča. Dolgo pritisni v polje in izberi Prilepi.',true);}return;}
       else if(act==='p50-lift'){editP50LiftV42(b.dataset.lift);return;}
       else if(act==='p50-undo'){const id=b.dataset.lift;if(!await ask('Razveljavim zadnji napredek te vaje? 1RM, TM in naslednji trening se vrnejo na stanje pred zadnjim treningom.','Razveljavi'))return;const st=p50CloneV42();const e=p50UndoLastV42(st,id);p50SaveV42(st);showDay(cd);notify(`Razveljavljeno: ${e.label}.`);}
       else if(act==='p50-remove'){const id=b.dataset.lift;if(!await ask('Odstranim to vajo iz Program +50? Povezava s treningom se odstrani, serije in zgodovina treningov ostanejo.','Odstrani'))return;guardProgram();const st=p50CloneV42();if(!st?.lifts[id])return;delete st.lifts[id];st.order=st.order.filter(x=>x!==id);const all=getDayLists();Object.values(all).forEach(rows=>(rows||[]).forEach(it=>{if(it&&it.p50&&it.p50.lift===id)delete it.p50;}));if(!saveDayLists(all))throw Error('Program ni shranjen.');p50SaveV42(st);afterProgram();notify('Vaja odstranjena iz Program +50.');}
