@@ -36,6 +36,11 @@ function settingsCtx(overrides={}){
     ...overrides,
   };
   const ctx=harness(base);
+  for(const name of ['classic','wtTheme']){
+    const source=shell.split('\n').find(line=>line.startsWith('  const '+name+'='));
+    assert.ok(source,name+' exists');
+    vm.runInContext(source,ctx);
+  }
   for(const fn of ['subHeader','phaseGuidelineCaptionV31','programSummaryV31','equipmentView','sourceView','srow','advancedView','settings'])inner(ctx,fn);
   return ctx;
 }
@@ -44,14 +49,21 @@ test('Main settings: four visible groups (Program, Trening, Podatki, Aplikacija)
   const ctx=settingsCtx({programUses531V16:()=>false});
   const html=ctx.settings();
   for(const g of ['Program','Trening','Podatki','Aplikacija'])assert.match(html,new RegExp(`cg-section-label"><span>${g}</span>`));
-  for(const act of ['program','phase','progression','default-rest','alarm','equipment','backup','history','pr-check','history-sources','app'])assert.match(html,new RegExp(`data-act="${act}"`),act);
+  for(const act of ['program','phase','progression','default-rest','alarm','equipment','backup','history','pr-check','history-sources','wt-layout','theme','app'])assert.match(html,new RegExp(`data-act="${act}"`),act);
   assert.doesNotMatch(html,/<details class="cg-fold"/,'no hidden fold on the main settings screen');
   assert.doesNotMatch(html,/data-act="advanced"/,'the catch-all "Dodatna orodja" page is gone');
   assert.doesNotMatch(html,/data-act="tm"/); // 531 not used
   // every row has a caption
   const rows=html.match(/<button[^>]*class="cg-srow"[^>]*>[\s\S]*?<\/button>/g)||[];
-  assert.ok(rows.length>=11);
+  assert.ok(rows.length>=13);
   for(const row of rows)assert.match(row,/<small>[^<]+<\/small>/,'row without caption: '+row.slice(0,80));
+});
+
+test('The training layout defaults to a single exercise and reflects the saved list option',()=>{
+  const single=settingsCtx().settings();
+  const list=settingsCtx({getV6Settings:()=>({workoutLayout:'list'})}).settings();
+  assert.match(single,/data-act="wt-layout"[^]*?Posamezna vaja/);
+  assert.match(list,/data-act="wt-layout"[^]*?Seznam/);
 });
 
 test('Main settings shows the 5/3/1 Training max row only when the program uses 5\\/3\\/1',()=>{

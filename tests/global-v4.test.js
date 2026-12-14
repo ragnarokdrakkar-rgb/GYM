@@ -5,10 +5,11 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8');
 const shell=read('js/compact-shell.js'),v4=read('css/compact-v4.css'),host=read('css/compact-host.css'),index=read('index.html');
 
-test('Header brand is WORKOUT with the inline flame mark, not GYM / COMPACT',()=>{
-  assert.match(shell,/<span>WORKOUT<\/span>/);
-  assert.match(shell,/class="cg-flame"/);
-  assert.match(shell,/fill="#ff3b2f"/);assert.match(shell,/fill="#ffc46b"/);
+test('The Workout Tracker header uses the inline W mark and opens training',()=>{
+  assert.match(shell,/const logo=`<svg viewBox="0 0 46 32"[^>]+aria-hidden="true"><path d="M1 3h8[^"]+Z"\/><\/svg>`;/);
+  assert.match(shell,/<button class="cg-brand" data-page="Trening">\$\{logo\}<span>Workout Tracker<\/span><\/button>/);
+  assert.match(shell,/class="wt-gear" data-page="Nastavitve" aria-label="Nastavitve"/);
+  assert.doesNotMatch(shell,/class="cg-flame"/);
   assert.doesNotMatch(shell,/GYM<span class="cg-brand-detail">/);
   assert.doesNotMatch(shell,/COMPACT/);
 });

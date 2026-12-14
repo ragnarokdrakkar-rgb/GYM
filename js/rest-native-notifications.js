@@ -130,14 +130,14 @@
       appPlugin &&
       typeof appPlugin.addListener === 'function'
     ) {
-      appPlugin
+      Promise.resolve(appPlugin
         .addListener('appStateChange', function (state) {
           appIsActive = Boolean(state && state.isActive);
           // Back in the app after the rest ended in the background: drop the stale progress notification.
           if (appIsActive && !restStillRunning()) {
             cancelProgressOnly();
           }
-        })
+        }))
         .catch(function (error) {
           console.warn('App state listener failed:', error);
         });
@@ -251,7 +251,7 @@
 
     if (permission.display !== 'granted') {
       showMessage(
-        'Obvestila so blokirana. Dovoli jih za Workout Tracker TEST.',
+        'Obvestila so blokirana. Dovoli jih v nastavitvah za Workout Tracker.',
         'err'
       );
 
@@ -290,22 +290,8 @@
       return true;
     }
 
-    if (!localStorage.getItem(EXACT_WARNING_KEY)) {
-      localStorage.setItem(EXACT_WARNING_KEY, '1');
-
-      showMessage(
-        'Odprejo se nastavitve. Dovoli Alarms & reminders, nato znova zazeni timer.',
-        'err'
-      );
-    }
-
-    if (
-      typeof localNotifications.changeExactNotificationSetting ===
-      'function'
-    ) {
-      await localNotifications.changeExactNotificationSetting();
-    }
-
+    // Never leave an active workout without a deliberate tap.
+    localStorage.setItem(EXACT_WARNING_KEY, '1');
     return false;
   }
 
@@ -511,6 +497,27 @@
   };
 
   window.WTRestNotifications = {
+    needsAlarm: () => nativeNotificationsEnabled() && Boolean(localStorage.getItem(EXACT_WARNING_KEY)),
+    requestAlarm: async function () {
+      if (!(await ensureNotificationPermission())) return;
+      if (!(await ensureExactAlarmPermission())) {
+        if (typeof localNotifications.changeExactNotificationSetting !== 'function') {
+          showMessage('Dovoli alarme v Androidovih nastavitvah aplikacije.', 'err');
+          return;
+        }
+        await localNotifications.changeExactNotificationSetting();
+        if (!(await ensureExactAlarmPermission())) {
+          showMessage('Alarm v ozadju je izklopljen. Časovnik v aplikaciji še vedno deluje.', 'err');
+          return;
+        }
+      }
+      const t = window.currentTimerV6?.();
+      if (t && !t.paused && t.endTs > Date.now()) {
+        await scheduleNativeNotification((t.endTs - Date.now()) / 1000);
+      }
+      showMessage('Dovoljenje za alarme je vključeno.', 'ok');
+    },
+
     reschedule: function (seconds) {
       return scheduleNativeNotification(seconds);
     },

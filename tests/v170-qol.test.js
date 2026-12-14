@@ -56,11 +56,11 @@ test('workout summary: totals without warm-ups, comparison with the previous run
   assert.match(shell,/else if\(act==='summary-history'\)\{const date=b\.dataset\.summaryDate;/,'not data-date, which the calendar branch would catch first');
 });
 
-test('swipe in Focus: a quick, mostly horizontal drag of 60 px or more moves one exercise',()=>{
+test('swipe in Focus and the dashboard: a quick, mostly horizontal drag of 60 px or more moves one exercise',()=>{
   const {compactSwipeDirV41:sw}=top();
   assert.equal(sw(-80,10,200),1);assert.equal(sw(90,-20,300),-1);
   assert.equal(sw(-59,0,100),0);assert.equal(sw(-80,60,200),0,'too diagonal');assert.equal(sw(-200,0,900),0,'too slow');
-  assert.match(shell,/if\(!t\.closest\?\.\('\.cg-fscroll'\)\|\|t\.closest\('input,textarea,select'\)\)return;/,'never while typing');
+  assert.match(shell,/if\(!t\.closest\?\.\('\.cg-fscroll,\.wt-log'\)\|\|t\.closest\('input,textarea,select'\)\)return;/,'never while typing');
   assert.match(shell,/const i=workoutCache\.indexOf\(activeExercise\(\)\)\+dir;if\(i<0\|\|i>=workoutCache\.length\)return;/);
 });
 
@@ -111,4 +111,23 @@ test('regression 1.7.0: the lock is released BEFORE the re-render, so the next s
   const okPath=block.slice(block.indexOf('if(ok){'),block.indexOf('else notify('));
   assert.ok(okPath.indexOf('busy=false;')>=0&&okPath.indexOf('busy=false;')<okPath.indexOf('render();'),'busy=false comes before render() on the success path');
   for(const m of block.matchAll(/render\(\);[^}]*return;/g))assert.ok(block.slice(0,m.index).lastIndexOf('busy=false;')>block.slice(0,m.index).lastIndexOf('busy=true;'),'every early-return render happens unlocked');
+});
+
+test('Missing exact alarm permission keeps the workout visible until the user chooses the prompt',async()=>{
+  const ctx=restCtx();
+  let granted=false,opened=0,warning=false;
+  const plugin=ctx.Capacitor.Plugins.LocalNotifications;
+  ctx.localStorage.getItem=()=>warning?'1':null;
+  ctx.localStorage.setItem=()=>{warning=true;};
+  ctx.localStorage.removeItem=()=>{warning=false;};
+  plugin.checkExactNotificationSetting=async()=>({exact_alarm:granted?'granted':'denied'});
+  plugin.changeExactNotificationSetting=async()=>{opened++;granted=true;};
+  ctx.currentTimerV6=()=>({endTs:Date.now()+90000,paused:false});
+  await ctx.WTRestNotifications.reschedule(90);
+  assert.equal(opened,0);
+  assert.equal(ctx.WTRestNotifications.needsAlarm(),true);
+  await ctx.WTRestNotifications.requestAlarm();
+  assert.equal(opened,1);
+  assert.equal(ctx.WTRestNotifications.needsAlarm(),false);
+  assert.ok(ctx.calls.some(c=>c[0]==='schedule'&&c[1][0].id===42002));
 });

@@ -1,14 +1,20 @@
-# Workout Tracker 1.8.7 — Program +50 v aplikaciji
+# Workout Tracker 2.0.0
 
 Android aplikacija in lokalno delujoči spletni vmesnik za zapisovanje treningov.
 
 ## Posodobitev na telefonu
 
-1. Če izvoz deluje, pred nadgradnjo shrani JSON kopijo zunaj aplikacije. Če odpove z napako »Polje sugs mora biti objekt«, ohrani podatke in lokalne posnetke ter znova izvozi kopijo po nadgradnji.
-2. Prenesi [APK izdaje 1.8.7](https://github.com/ragnarokdrakkar-rgb/GYM/releases/download/v1.8.7/Workout-Tracker-v1.8.7.apk) ali odpri [GitHub Releases](https://github.com/ragnarokdrakkar-rgb/GYM/releases/latest).
+1. V nastavitvah odpri **Varnostna kopija** in shrani kopijo JSON zunaj aplikacije.
+2. Prenesi [APK izdaje 2.0.0](https://github.com/ragnarokdrakkar-rgb/GYM/releases/download/v2.0.0/Workout-Tracker-v2.0.0.apk) ali odpri [zadnjo izdajo](https://github.com/ragnarokdrakkar-rgb/GYM/releases/latest).
 3. Odpri APK in izberi **Posodobi**. Stare aplikacije ne odstranjuj in ne briši njenih podatkov.
 
-Identiteta paketa ostaja `com.kemal.workouttracker`; versionCode izdaje 1.8.7 je 90. APK mora biti podpisan z istim obstoječim ključem. Ključ in njegove nastavitve niso del repozitorija.
+Paket ostaja `com.kemal.workouttracker`. Izdaja 2.0.0 ima versionCode 91. APK je podpisan z obstoječim ključem. Ključ in njegove nastavitve niso del repozitorija.
+
+## Novo v 2.0.0
+
+- V zavihku Trening izberi vajo s potegom, sličico ali imenom. V vrstici serije lahko primerjaš prejšnji rezultat z današnjim ter vpišeš težo, ponovitve in RPE.
+- Ura treninga podpira premor. Časovnik počitka teče ločeno. Če Android še ni odobril točnih alarmov, se med počitkom pokaže gumb **Omogoči alarm**.
+- Zgodovina je dostopna neposredno v spodnji navigaciji. Za klasični seznam izberi **Nastavitve → Prikaz treninga**.
 
 ## Novo v 1.8.7
 

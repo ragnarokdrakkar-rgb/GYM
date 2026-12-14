@@ -1,5 +1,5 @@
-/* Workout Tracker service worker v1.8.7 */
-const CACHE_NAME = 'workout-tracker-v1.8.7-red';
+/* Workout Tracker service worker v2.0.0 */
+const CACHE_NAME = 'workout-tracker-v2.0.0';
 const CORE_FILES = [
   './',
   './index.html',
@@ -20,6 +20,14 @@ const CORE_FILES = [
   './css/compact-reference.css',
   './css/compact-shell.css',
   './css/compact-v4.css',
+  './css/training.css',
+  './css/detail.css',
+  './assets/chalk.webp',
+  './assets/exercises.webp',
+  './assets/fonts/anton-latin.woff2',
+  './assets/fonts/anton-latin-ext.woff2',
+  './assets/fonts/inter-latin.woff2',
+  './assets/fonts/inter-latin-ext.woff2',
   './js/compact-ui.js',
   './js/compact-shell.js',
   './assets/fonts/barlow-condensed-latin-600-normal.woff2',

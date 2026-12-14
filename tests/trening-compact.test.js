@@ -277,7 +277,7 @@ test('Focus meta is ONE line: "Cilj <b>target</b> · Zadnjič kg × reps" with a
 });
 
 test('Focus renders the meta line from focusMeta() between the exercise name and the logger; the Trening list keeps the logger .cg-last line',()=>{
-  const focusBranch=shell.slice(shell.indexOf('if(state.focus){'),shell.indexOf('const picker=state.focus'));
+  const focusBranch=shell.slice(shell.indexOf('if(state.focus){',shell.indexOf('function workout(){')),shell.indexOf('if(!classic())return wtDashboard('));
   assert.match(focusBranch,/\$\{title\}\$\{focusMeta\(active\)\}\$\{logger\(active\)\}/);
   assert.doesNotMatch(focusBranch,/class="cg-focus-meta"/,'the old inline two-part meta markup is gone from the branch');
   // logger() (used by the list rows and Focus) still renders its own .cg-last; only css hides it in Focus

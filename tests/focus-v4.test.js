@@ -123,7 +123,7 @@ test('The Focus session-start button only appears when no session is running, an
   const startWhileRunning=!running.stRun?running.button('session-start','x'):'';
   assert.equal(startWhileRunning,'');
   // The whole focus branch never mentions session-finish (that only exists on the Training list screen).
-  const focusSource=shell.slice(shell.indexOf('if(state.focus){'),shell.indexOf('const picker=state.focus'));
+  const focusSource=shell.slice(shell.indexOf('if(state.focus){',shell.indexOf('function workout(){')),shell.indexOf('if(!classic())return wtDashboard('));
   assert.doesNotMatch(focusSource,/session-finish/);
   assert.match(focusSource,/session-start/);
 });

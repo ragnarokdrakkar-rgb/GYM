@@ -28,3 +28,11 @@
 .compact-shell-v27[data-cg-theme="grafit"] body{background:#0b0c0e!important;}
 .compact-shell-v27[data-cg-theme="modra"] body{background:#060b14!important;}
 .compact-shell-v27[data-cg-theme="svetla"] body{background:#f5f2ef!important;}
+
+@font-face{font-family:Inter;src:url('../assets/fonts/inter-latin.woff2') format('woff2');font-weight:100 900;font-display:swap;}
+@font-face{font-family:Inter;src:url('../assets/fonts/inter-latin-ext.woff2') format('woff2');font-weight:100 900;font-display:swap;unicode-range:U+0100-024F;}
+@font-face{font-family:Anton;src:url('../assets/fonts/anton-latin.woff2') format('woff2');font-weight:400;font-display:swap;}
+@font-face{font-family:Anton;src:url('../assets/fonts/anton-latin-ext.woff2') format('woff2');font-weight:400;font-display:swap;unicode-range:U+0100-024F;}
+html[data-ui=compact-shell]:not(.compact-shell-v27) body{visibility:hidden}
+html[data-ui=compact-shell]{background:#0c0d0f}
+.compact-shell-v27[data-cg-theme="grafit"] body{background:#0c0d0f!important}

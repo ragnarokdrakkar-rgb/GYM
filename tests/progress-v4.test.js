@@ -85,12 +85,17 @@ function progressCtx(overrides={}){
   return harness(base);
 }
 
-test('Segmented control order is Teža, Moč, Zgodovina',()=>{
+test('Progress offers Teža and Moč. Zgodovina has its own screen and navigation entry',()=>{
   const ctx=progressCtx({strengthView:()=>'',historyView:()=>''});
   inner(ctx,'weightView');inner(ctx,'progress');
   const html=ctx.progress();
   const order=[...html.matchAll(/data-progress="([^"]+)"/g)].map(m=>m[1]);
-  assert.deepEqual(order,['Teža','Moč','Zgodovina']);
+  assert.deepEqual(order,['Teža','Moč']);
+  ctx.state.progress='Zgodovina';
+  ctx.historyView=()=>'<div>calendar</div>';
+  assert.match(ctx.progress(),/Zgodovina.*calendar/);
+  assert.doesNotMatch(ctx.progress(),/data-progress=/);
+  assert.match(shell,/\['Zgodovina','History'\]/);
 });
 
 test('Weight range buttons set state.weightDays to 30/90/0 and mark the active one selected',()=>{

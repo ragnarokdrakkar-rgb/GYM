@@ -1,5 +1,15 @@
 {
   "appId": "com.kemal.workouttracker",
   "appName": "Workout Tracker",
-  "webDir": "www"
+  "webDir": "www",
+  "backgroundColor": "#0c0d0f",
+  "plugins": {
+    "LocalNotifications": {
+      "smallIcon": "ic_workout_rest",
+      "iconColor": "#FF632D"
+    },
+    "SystemBars": {
+      "style": "DARK"
+    }
+  }
 }

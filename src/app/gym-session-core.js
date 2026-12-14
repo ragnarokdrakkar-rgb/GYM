@@ -89,7 +89,7 @@ function buildImmutableSessionRecord(start,end,durMin,ctx){
   return {
     schemaVersion:4,
     id:c.sessionId||('sess_'+new Date(start).getTime()+'_'+Math.random().toString(36).slice(2,8)),
-    date:start.toISOString().split('T')[0],
+    date:[start.getFullYear(),String(start.getMonth()+1).padStart(2,'0'),String(start.getDate()).padStart(2,'0')].join('-'),
     startISO:start.toISOString(),endISO:end.toISOString(),
     dayName:DAY_NAMES[di],dayIdx:di,weekNum:w+1,weekIdx:w,cycle:cn,profile,
     startTime:start.toLocaleTimeString('sl-SI',{hour:'2-digit',minute:'2-digit'}),
@@ -148,7 +148,7 @@ function maybeShowOnboarding(){if(!localStorage.getItem('wt_onboarding_done'))do
 function finishOnboarding(profile){
   safeSetRaw('wt_onboarding_done','1');document.getElementById('onboarding-pop')?.classList.remove('on');
   if(profile){setActiveProfile(profile==='bulk'?'bulk':'cut');PROG=buildPhaseProgramV16(profile);ensureDayLists();applyProgramStateV6(profile);initProfileUI();showDay(cd);}
-  toast((profile==='bulk'?'Bulk':'Cut')+' faza je pripravljena. Vaje lahko kadarkoli urediš v builderju.','ok');
+  toast((profile==='bulk'?'Bulk':'Cut')+' faza je pripravljena. Vaje urediš v zavihku Program.','ok');
 }
 function initP1(){setGymMode(getGymMode());migrateSetExerciseIds();renderTodayCard();}
 function migrateSetExerciseIds(){

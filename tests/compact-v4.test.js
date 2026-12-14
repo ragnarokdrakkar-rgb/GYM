@@ -76,15 +76,28 @@ test('Exercise rows do not auto-open: state.openRow starts empty, controls which
   assert.match(shell,/\$\{open\?logger\(e\):''\}/);
 });
 
-test('Starting a session opens the first unfinished exercise row',()=>{
-  assert.match(shell,/const first=workoutCache\.find\(x=>x\.status!=='done'\)\|\|workoutCache\[0\];state\.openRow=first\?\.key\|\|'';state\.active=first\?\.key\|\|state\.active;/);
+test('Session starts on the chosen unfinished exercise, falling back to the first unfinished row',()=>{
+  const handler=shell.match(/if\(!wasRunning&&stRun\)\{([^{}]+)\}/);
+  assert.ok(handler,'post-start action');
+  for(const [active,status,expected] of [
+    ['C',['done','pending','partial'],'C'],
+    ['A',['done','pending','partial'],'B'],
+    ['missing',['done','partial','pending'],'B'],
+    ['B',['done','done','done'],'A'],
+  ]){
+    const state={active,openRow:''};
+    const workoutCache=status.map((s,i)=>({key:'ABC'[i],status:s}));
+    vm.runInNewContext(handler[1],{workoutCache,state});
+    assert.equal(state.openRow,expected);
+    assert.equal(state.active,expected);
+  }
 });
 
-test('compact-v4.css loads in the shadow root after compact-shell.css',()=>{
+test('The shadow root loads base, training and detail styles in order',()=>{
   const readyMatch=shell.match(/const ready=\[([^\]]+)\]/);
   assert.ok(readyMatch);
   const list=JSON.parse('['+readyMatch[1].replace(/'/g,'"')+']');
-  assert.deepEqual(list,['css/compact-reference.css','css/compact-shell.css','css/compact-v4.css']);
+  assert.deepEqual(list,['css/compact-reference.css','css/compact-shell.css','css/compact-v4.css','css/training.css','css/detail.css']);
 });
 
 test('Service worker precaches compact-v4.css and the four WT Display font files',()=>{
@@ -98,7 +111,18 @@ test('compact-host.css defines the WT Display font-face for weights 600 and 700,
   assert.match(css,/@font-face\{font-family:"WT Display";font-style:normal;font-weight:700;font-display:swap;src:url\('\.\.\/assets\/fonts\/barlow-condensed-latin-700-normal\.woff2'\)/);
   assert.match(css,/barlow-condensed-latin-ext-600-normal\.woff2/);
   assert.match(css,/barlow-condensed-latin-ext-700-normal\.woff2/);
-  assert.equal((css.match(/@font-face/g)||[]).length,4);
+  assert.equal((css.match(/@font-face/g)||[]).length,8);
+  for(const [family,weight] of [['Inter','100 900'],['Anton','400']]){
+    for(const range of ['latin','latin-ext']){
+      const file=family.toLowerCase()+'-'+range+'.woff2';
+      const declaration=css.split('@font-face').find(part=>part.includes(file));
+      assert.ok(declaration&&declaration.includes('font-family:'+family+';'),file);
+      assert.ok(declaration.includes('font-weight:'+weight+';'),file);
+      assert.ok(declaration.includes('font-display:swap;'),file);
+      if(range==='latin-ext')assert.match(declaration,/unicode-range:U\+0100-024F/);
+      assert.ok(fs.existsSync(path.join(__dirname,'..','assets/fonts',file)),file);
+    }
+  }
 });
 
 test('Note under the days never tells an unfinished week with exercises to add exercises',()=>{

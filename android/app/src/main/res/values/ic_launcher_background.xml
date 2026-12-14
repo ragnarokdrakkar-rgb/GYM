@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#050404</color>
+    <color name="ic_launcher_background">#0C0D0F</color>
+    <color name="workout_orange">#FF632D</color>
+    <color name="colorPrimary">@color/ic_launcher_background</color>
+    <color name="colorPrimaryDark">@color/ic_launcher_background</color>
+    <color name="colorAccent">@color/workout_orange</color>
 </resources>

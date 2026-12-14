@@ -1319,7 +1319,7 @@ function buildImmutableSessionRecord(start,end,durMin,ctx){
   return {
     schemaVersion:4,
     id:c.sessionId||('sess_'+new Date(start).getTime()+'_'+Math.random().toString(36).slice(2,8)),
-    date:start.toISOString().split('T')[0],
+    date:[start.getFullYear(),String(start.getMonth()+1).padStart(2,'0'),String(start.getDate()).padStart(2,'0')].join('-'),
     startISO:start.toISOString(),endISO:end.toISOString(),
     dayName:DAY_NAMES[di],dayIdx:di,weekNum:w+1,weekIdx:w,cycle:cn,profile,
     startTime:start.toLocaleTimeString('sl-SI',{hour:'2-digit',minute:'2-digit'}),
@@ -1378,7 +1378,7 @@ function maybeShowOnboarding(){if(!localStorage.getItem('wt_onboarding_done'))do
 function finishOnboarding(profile){
   safeSetRaw('wt_onboarding_done','1');document.getElementById('onboarding-pop')?.classList.remove('on');
   if(profile){setActiveProfile(profile==='bulk'?'bulk':'cut');PROG=buildPhaseProgramV16(profile);ensureDayLists();applyProgramStateV6(profile);initProfileUI();showDay(cd);}
-  toast((profile==='bulk'?'Bulk':'Cut')+' faza je pripravljena. Vaje lahko kadarkoli urediš v builderju.','ok');
+  toast((profile==='bulk'?'Bulk':'Cut')+' faza je pripravljena. Vaje urediš v zavihku Program.','ok');
 }
 function initP1(){setGymMode(getGymMode());migrateSetExerciseIds();renderTodayCard();}
 function migrateSetExerciseIds(){
@@ -7196,7 +7196,24 @@ async function restorePreviousDayDraftV18(){
   catch(error){toast(error.message,'err');return false;}
   showDay(cd);toast('Vnosi obnovljeni; prejšnje stanje je na voljo za povrnitev.','ok');return true;
 }
-function tickSessionClock(){const el=document.getElementById('st-d');if(!el||!stStart)return;const d=Math.max(0,Math.floor((Date.now()-stStart)/1000));el.textContent=pad(Math.floor(d/3600))+':'+pad(Math.floor((d%3600)/60))+':'+pad(d%60);}
+// Pause affects training duration only. The original start date and exercise timers stay intact.
+function sessionElapsedV2(now=Date.now(),ctx=activeSessionContext){
+  if(!stRun||!ctx)return 0;
+  return Math.max(0,(Number(ctx.pausedAt)||now)-Number(ctx.startMs)-(Number(ctx.pausedMs)||0));
+}
+function pauseTrainingV2(now=Date.now()){
+  if(!stRun||!activeSessionContext)return;
+  const ctx={...activeSessionContext};
+  if(ctx.pausedAt){
+    ctx.pausedMs=(Number(ctx.pausedMs)||0)+Math.max(0,now-ctx.pausedAt);
+    delete ctx.pausedAt;
+  }else ctx.pausedAt=now;
+  commitStorageBatch([[LS_SESS,JSON.stringify(ctx)]]);
+  activeSessionContext=ctx;
+  persistSessionDraftV6();
+  tickSessionClock();
+}
+function tickSessionClock(){const el=document.getElementById('st-d');if(!el||!stStart)return;const d=Math.max(0,Math.floor(sessionElapsedV2()/1000));el.textContent=pad(Math.floor(d/3600))+':'+pad(Math.floor((d%3600)/60))+':'+pad(d%60);}
 async function toggleSess(){
   if(sessionTransitionBusy)return false;
   sessionTransitionBusy=true;
@@ -7228,7 +7245,7 @@ async function transitionSessionV18(){
   const ctx=activeSessionContext||JSON.parse(localStorage.getItem(LS_SESS)||'{}');
   if(!await uiConfirm(`Zaključi trening ${DAY_NAMES[ctx.dayIdx??cd]}?`,'Zaključi'))return;
   if(!retryPendingStorageWrites()){toast('Trening še ni shranjen. Ponovi shranjevanje ali izvozi čakajoče podatke.','err');return false;}
-  const end=new Date(),dur=Math.floor((end-sessStart)/1000),durMin=Math.max(0,Math.floor(dur/60)),record=buildImmutableSessionRecord(sessStart,end,durMin,ctx);
+  const end=new Date(),dur=Math.floor(sessionElapsedV2(end.getTime(),ctx)/1000),durMin=Math.max(0,Math.floor(dur/60)),record=buildImmutableSessionRecord(sessStart,end,durMin,ctx);
   const sessions=getSessions().filter(s=>s.id!==record.id);sessions.unshift(record);
   try{commitStorageBatch(new Map([[LS.sessions,JSON.stringify(sessions)],[LS_SESS,null],['wt_session_draft_v6',null]]));}
   catch(error){toast(error.message,'err');return false;}
