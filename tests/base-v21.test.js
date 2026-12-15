@@ -45,7 +45,7 @@ test('+50 · 14th workout, four weeks of two sessions, first day again, with und
    finish();
  }
  assert.equal(lift().nextWorkoutId,'p50_w1');assert.equal(plan().total,14);
- assert.equal(lift().oneRm,100);assert.equal(lift().trainingMax,90);
+ assert.equal(lift().oneRm,95);assert.equal(lift().trainingMax,90);
  undo();assert.equal(plan().index,7);assert.equal(plan().base.week,4);
 });
 test('5/3/1 · three four-week cycles then two sessions from 1RM without changing TM twice',()=>{
@@ -127,4 +127,78 @@ test('Weeks are bounded. Invalid values never select an out-of-range week',()=>{
  for(const n of [null,0,-1,'abc',3.3,1e9]){
    assert.equal(f.c.normalizeBlockV21('plus50',{weeks:n}).weeks,4);
  }
+});
+
+function manualV22(f,done,dropKg){
+ const previous=f.lift(),copy=f.c.p50CloneV42(),lift=copy.lifts.sq;
+ lift.block=f.c.normalizeBlockV21(lift.programId,{...lift.block,enabled:true,done,dropKg});
+ const label=f.c.recordPhaseChangeV22(copy,previous,lift);
+ f.c.p50SaveV42(copy);
+ return label;
+}
+test('Start the base from workout 10, exit after 2/8, and undo both transitions',()=>{
+ const f=fixture('plus50','p50_w10');
+ const other=JSON.stringify(f.c.p50GetV42().lifts.other);
+ assert.match(manualV22(f,0,7.5),/Prehod v bazo/);
+ assert.equal(f.plan().base.done,0);assert.equal(f.lift().oneRm,100);
+ f.finish();f.finish();
+ assert.equal(f.lift().block.done,2);
+ const log=f.c.p50GetV42().log;
+ assert.equal(log.filter(e=>!e.manualPhase).length,2);
+ assert.match(manualV22(f,null,7.5),/100 → 92,5 kg/);
+ assert.equal(f.lift().oneRm,92.5);assert.equal(f.lift().trainingMax,90);
+ assert.equal(f.lift().nextWorkoutId,'p50_w1');assert.equal(f.plan().basis,92.5);
+ assert.equal(f.plan().sets[0].kg,72.5);
+ assert.equal(f.c.p50GetV42().log.at(-1).oneRmAfter,92.5);
+ assert.equal(f.c.p50GetV42().history.at(-1).sets.length,0);
+ assert.equal(JSON.stringify(f.c.p50GetV42().lifts.other),other);
+ assert.equal(manualV22(f,null,7.5),false);
+ assert.equal(f.lift().oneRm,92.5);
+ f.undo();assert.equal(f.lift().oneRm,100);assert.equal(f.lift().block.done,2);
+ f.undo();f.undo();f.undo();
+ assert.equal(f.lift().nextWorkoutId,'p50_w10');assert.equal(f.lift().block.done,null);
+ assert.equal(f.c.p50GetV42().history.length,0);
+});
+test('Normal end and disabled base both subtract the chosen amount once, including after reload',()=>{
+ for(const enabled of [true,false])for(const dropKg of [5,7.5]){
+   const f=fixture('plus50','p50_w14',{enabled,perWeek:1,weeks:1,dropKg});
+   const r=f.session();
+   f.finish(r);
+   if(enabled){
+     assert.equal(f.plan().base.pct,70);assert.equal(f.lift().oneRm,100);
+     assert.equal(f.lift().block.peakRm,100);f.finish();
+   }
+   assert.equal(f.lift().oneRm,100-dropKg);
+   assert.equal(f.c.p50GetV42().log.at(-1).oneRmAfter,100-dropKg);
+   assert.equal(f.c.p50GetV42().log.at(-1).oneRmBefore,100);
+   const reloaded=f.c.p50NormalizeV42(JSON.parse(f.data[f.key]));
+   assert.equal(reloaded.lifts.sq.oneRm,100-dropKg);
+   f.finish(r);assert.equal(f.lift().oneRm,100-dropKg);
+   f.finish();assert.equal(f.lift().oneRm,100-dropKg);
+   f.undo();f.undo();assert.equal(f.lift().oneRm,100);
+ }
+});
+test('Base edits and migration keep the end-of-cycle reference for the next +50 start',()=>{
+ const f=fixture('plus50','p50_w14',{weeks:1,perWeek:1,dropKg:7.5});
+ f.finish();const state=f.c.p50CloneV42();state.lifts.sq.oneRm=105;f.c.p50SaveV42(state);
+ assert.equal(f.plan().basis,105);assert.equal(f.c.cycleReferenceV22(f.lift()),100);
+ f.finish();assert.equal(f.lift().oneRm,92.5);
+ const old=fixture('plus50','p50_w1',{weeks:4,perWeek:2,done:3});
+ assert.equal(old.lift().block.dropKg,5);assert.equal(old.c.cycleReferenceV22(old.lift()),100);
+ manualV22(old,null,5);assert.equal(old.lift().oneRm,95);
+});
+test('5/3/1 never subtracts the +50 reduction, including early exit',()=>{
+ const f=fixture('w531','w531_2',{cycles:1,dropKg:7.5});
+ manualV22(f,0,7.5);assert.equal(f.lift().block.dropKg,0);
+ manualV22(f,null,7.5);assert.equal(f.plan().basis,90);
+ assert.equal(f.lift().oneRm,100);assert.equal(f.lift().trainingMax,90);
+ f.undo();assert.equal(f.lift().block.done,0);
+ f.undo();assert.equal(f.lift().block.cycles,1);assert.equal(f.lift().nextWorkoutId,'w531_2');
+});
+test('A small reference cannot silently produce a negative or impossible programming max',()=>{
+ const f=fixture('plus50','p50_w14',{enabled:false,dropKg:7.5});
+ const state=f.c.p50CloneV42();state.lifts.sq.oneRm=25;f.c.p50SaveV42(state);
+ assert.equal(f.c.restartPlanV22(f.lift(),7.5).valid,false);
+ f.finish();assert.equal(f.lift().oneRm,25);
+ assert.equal(f.c.restartPlanV22(f.lift(),5).after,20);
 });

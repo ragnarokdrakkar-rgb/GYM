@@ -891,7 +891,8 @@ if(typeof document!=='undefined'&&document.documentElement.dataset.ui==='compact
     const e=activeExercise();if(!e)return;
     const removable=compactCanRemoveExerciseV34(e.rows),doneNote='Ima zabeležene serije. Najprej jih razveljavi.';
     const item=(act,title,sub,cls,enabled=true)=>`<button type="button" class="cg-menu-item${cls?' '+cls:''}" data-act="${act}" ${enabled?'':'disabled'}><strong>${title}</strong><small>${sub}</small></button>`;
-    sheet(e.name,`<div class="cg-menu">${item('exercise-info','Opis, plošče in bolečina','Navodilo vaje in kalkulator plošč')}${item('rest-settings','Počitek · '+clock(e.rest),'Velja samo za to vajo')}${e.p50||e.p50Off?item('p50-skip',e.p50Off?'Danes spet po Program +50':'Danes brez Program +50',e.p50Off?'Vrne predpisane serije in teže.':'Ta trening po svoje. Program ostane na istem treningu, 1RM se ne spremeni.','',true).replace('data-act="p50-skip"',`data-act="p50-skip" data-key="${esc(e.key)}"`):''}${item('exercise-note',e.item?.note?'Uredi opombo':'Dodaj opombo',e.item?.note?esc(String(e.item.note).slice(0,60)):'Npr. nastavitev sedeža ali ročaj. Vidna med treningom.')}${item('exercise-add','Dodaj vajo v ta trening','Na konec treninga. Samo danes ali v program.')}${item('exercise-remove-week','Odstrani iz tega treninga',removable?`Samo teden ${cw+1}. Vrneš jo na seznamu vaj.`:doneNote,'cg-menu-danger',removable)}${item('exercise-disable','Izključi iz programa',removable?'Vsi tedni. Zgodovina ostane. Vključiš jo v Programu.':doneNote,'cg-menu-danger',removable)}</div><p class="cg-footnote">Opravljene serije in zgodovina ostanejo shranjene.</p>`,()=>{},'Zapri',undefined,true);
+    const phase=e.p50&&baseSpecV21(e.p50.program.id)?item('p50-lift',e.p50.base?'Končaj bazo in začni nov cikel':'Začni bazo zdaj',navigationLocked()?'Najprej zaključi trenutni trening.':'Odpri nastavitve in potrdi prehod za ta dvig.','',!navigationLocked()).replace('data-act="p50-lift"',`data-act="p50-lift" data-lift="${esc(e.p50.lift.id)}"`):'';
+    sheet(e.name,`<div class="cg-menu">${phase}${item('exercise-info','Opis, plošče in bolečina','Navodilo vaje in kalkulator plošč')}${item('rest-settings','Počitek · '+clock(e.rest),'Velja samo za to vajo')}${e.p50||e.p50Off?item('p50-skip',e.p50Off?'Danes spet po Program +50':'Danes brez Program +50',e.p50Off?'Vrne predpisane serije in teže.':'Ta trening po svoje. Program ostane na istem treningu, 1RM se ne spremeni.','',true).replace('data-act="p50-skip"',`data-act="p50-skip" data-key="${esc(e.key)}"`):''}${item('exercise-note',e.item?.note?'Uredi opombo':'Dodaj opombo',e.item?.note?esc(String(e.item.note).slice(0,60)):'Npr. nastavitev sedeža ali ročaj. Vidna med treningom.')}${item('exercise-add','Dodaj vajo v ta trening','Na konec treninga. Samo danes ali v program.')}${item('exercise-remove-week','Odstrani iz tega treninga',removable?`Samo teden ${cw+1}. Vrneš jo na seznamu vaj.`:doneNote,'cg-menu-danger',removable)}${item('exercise-disable','Izključi iz programa',removable?'Vsi tedni. Zgodovina ostane. Vključiš jo v Programu.':doneNote,'cg-menu-danger',removable)}</div><p class="cg-footnote">Opravljene serije in zgodovina ostanejo shranjene.</p>`,()=>{},'Zapri',undefined,true);
   }
   function editExerciseNoteV41(){
     const e=activeExercise();if(!e)return;const id=e.item.id,di=cd,ei=e.ei;
@@ -932,12 +933,76 @@ if(typeof document!=='undefined'&&document.documentElement.dataset.ui==='compact
   }
   function blockGuideV21(){
     return `<details class="wt-guide"><summary>Kako deluje baza?</summary>
-      <p><b>+50 lbs</b> · Po 14. treningu privzeto sledijo 4 tedni po 4 × 8–10. Nato se znova začne trening 1.</p>
+      <p><b>+50 lbs</b> · Po 14. treningu privzeto sledijo 4 tedni po 4 × 8–10. Novi cikel se začne pri 1RM prejšnjega cikla, znižanem za 5 ali 7,5 kg. Osebni rekord se ohrani.</p>
       <p><b>5/3/1</b> · Po treh štiritedenskih ciklih je četrti cikel privzeto dvotedenska baza s 4 × 6–8. Nato se začne prvi cikel z zadnjim TM.</p>
       <p>Trajanje in pogostost lahko prilagodiš pri vsakem dvigu ali bazo izklopiš. Štejejo končane vadbe istega dviga. Dve vadbi na teden pomenita osem vadb v štirih tednih. Med bazo se maksimuma ne spreminjata.</p>
       <p>Cilj je 70–80 % vpisanega 1RM. Po težkem bloku začni na spodnji meji in ohrani 2–3 ponovitve v rezervi. Če si še utrujen, najprej zmanjšaj obseg.</p>
     </details>`;
   }
+  function phaseToolsV22(lift,programId,b){
+    const same=lift.programId===programId,ending=b.done!==null;
+    const label=ending?'Začni nov cikel':'Začni bazo zdaj';
+    if(!same&&programId!=='plus50')return '';
+    const progress=ending?'Baza · opravljeno '+b.done+'/'+(b.weeks*b.perWeek):'Naslednji trening';
+    const drop=programId==='plus50'?`<fieldset class="wt-drop"><legend>Odbitek za nov cikel</legend>
+      ${[5,7.5].map(v=>`<label><input type="radio" name="restartDrop" value="${v}" ${b.dropKg===v?'checked':''}><span>−${fmt(v)} kg</span></label>`).join('')}
+      </fieldset><p class="wt-after" data-restart-preview aria-live="polite"></p>`:'';
+    return `<section class="wt-phase-tools" data-phase-tools>
+      ${same?`<div class="wt-phase-top"><strong>${ending?progress:esc(p50WorkoutV42(lift,p50GetV42()).workout.name)}</strong>
+        ${button('phase-early',label,'wt-phase-btn',navigationLocked()?'disabled':'')}</div>
+        <p data-phase-note>${navigationLocked()?'Najprej zaključi aktivni trening.':''}</p>`:''}
+      ${drop}
+    </section>`;
+  }
+  function previewPhaseV22(form,lift){
+    const fields=form.elements,programId=fields.namedItem('program').value;
+    const area=form.querySelector('[data-phase-tools]');
+    const submit=form.querySelector('[type=submit]');
+    submit.textContent='Shrani';
+    if(!area){fields.namedItem('oneRm').readOnly=false;return;}
+    const source=programId===lift.programId?blockForV21(lift):null;
+    const wasBase=source?.done!=null,base=fields.namedItem('blockPhase').value==='base';
+    const changed=!!source&&wasBase!==base;
+    const btn=area.querySelector('[data-act=phase-early]'),note=area.querySelector('[data-phase-note]');
+    if(btn){
+      btn.textContent=changed?'Prekliči prehod':wasBase?'Začni nov cikel':'Začni bazo zdaj';
+      if(!navigationLocked()){
+        note.textContent=changed&&!base?'Preostale vadbe baze se preskočijo. Sledi prvi trening novega cikla.':'';
+      }
+      if(changed)submit.textContent=base?'Potrdi bazo':'Potrdi nov cikel';
+    }
+    const next=fields.namedItem('next');
+    next.closest('label').hidden=base||changed;
+    fields.namedItem('oneRm').readOnly=!!(changed&&wasBase&&programId==='plus50');
+    if(base&&changed&&note)note.textContent='Baza se začne z vadbo '+(Number(fields.namedItem('blockNext').value)+1)+'. Dosedanji rezultati ostanejo shranjeni.';
+    const preview=area.querySelector('[data-restart-preview]');
+    if(!preview)return;
+    const rm=Number(fields.namedItem('oneRm').value);
+    const ref={...lift,programId,oneRm:wasBase?lift.oneRm:rm,block:wasBase?lift.block:null,loadMode:fields.namedItem('load').value,barWeight:Number(fields.namedItem('bar').value)};
+    const change=restartPlanV22(ref,Number(fields.namedItem('restartDrop').value));
+    preview.textContent=change.valid?`1RM ob novem ciklu · ${fmt(change.before)} → ${fmt(change.after)} kg`:'Za ta odbitek je 1RM prenizek.';
+    preview.classList.toggle('cg-danger',!change.valid);
+  }
+  function selectPhaseV22(form,lift){
+    const fields=form.elements,b=blockForV21(lift),wasBase=b.done!==null;
+    const phase=fields.namedItem('blockPhase'),enabled=fields.namedItem('blockEnabled'),pos=fields.namedItem('blockNext');
+    const changed=wasBase!==(phase.value==='base');
+    if(!changed){
+      form.wtPrev={phase:phase.value,enabled:enabled.checked,pos:pos.value,next:fields.namedItem('next').value};
+      enabled.checked=true;
+      phase.value=wasBase?'0':'base';pos.value='0';
+      fields.namedItem('next').selectedIndex=0;
+    }else{
+      const old=form.wtPrev;
+      phase.value=old?.phase??(wasBase?'base':String(b.cycles));
+      enabled.checked=old?.enabled??b.enabled;
+      pos.value=old?.pos??String(b.done||0);
+      fields.namedItem('next').value=old?.next??lift.nextWorkoutId;
+      form.wtPrev=null;
+    }
+    phase.dispatchEvent(new Event('change',{bubbles:true}));
+  }
+
   function blockFieldsV21(lift,programId,sel){
     const spec=baseSpecV21(programId);
     if(!spec)return '';
@@ -945,7 +1010,7 @@ if(typeof document!=='undefined'&&document.documentElement.dataset.ui==='compact
     const is531=programId==='w531',count=b.weeks*b.perWeek;
 
     const options=is531?[[0,'1. cikel'],[1,'2. cikel'],[2,'3. cikel'],['base','4. cikel · baza']]:[[0,'14 treningov'],['base','Baza po 14. treningu']];
-    return `<div class="wt-block-edit">
+    return `${phaseToolsV22(lift,programId,b)}<div class="wt-block-edit">
       <label class="wt-base-toggle"><span><strong>Baza</strong><small>${is531?'Po treh ciklih 5/3/1':'Po 14. treningu +50'}</small></span><input type="checkbox" role="switch" aria-label="Baza" name="blockEnabled" ${b.enabled?'checked':''}></label>
       <p data-off-hint hidden>Po zaključku takoj sledi nov običajni cikel.</p>
       <div data-base-options>
@@ -966,7 +1031,7 @@ if(typeof document!=='undefined'&&document.documentElement.dataset.ui==='compact
     const form=dialog.querySelector('form'),fields=form.elements;
     const sync=()=>{
       const hint=form.querySelector('[data-base-hint]'),next=fields.namedItem('next');
-      if(!hint){next.closest('label').hidden=false;return;}
+      if(!hint){next.closest('label').hidden=false;previewPhaseV22(form,lift);return;}
       const enabled=fields.namedItem('blockEnabled').checked,phase=fields.namedItem('blockPhase');
       const option=phase.querySelector('[value="base"]');
       option.disabled=option.hidden=!enabled;
@@ -979,6 +1044,7 @@ if(typeof document!=='undefined'&&document.documentElement.dataset.ui==='compact
       form.querySelector('[data-base-position]').hidden=!base;
       const duration=fields.namedItem('blockWeeks'),weeks=Number(duration.value);
       duration.required=enabled;
+      previewPhaseV22(form,lift);
       if(!enabled&&!duration.validity.valid)duration.value=duration.defaultValue;
       if(!enabled||!Number.isInteger(weeks)||weeks<1||weeks>52){
         hint.textContent='Izberi od 1 do 52 tednov.';return;
@@ -997,7 +1063,7 @@ if(typeof document!=='undefined'&&document.documentElement.dataset.ui==='compact
       form.querySelector('[data-base-targets]').textContent=(pct?fmt(pct):schedule)+' % 1RM';
     };
     fields.namedItem('program').addEventListener('change',ev=>{
-      const program=programs[ev.target.value];
+      const program=programs[ev.target.value];form.wtPrev=null;
       const next=fields.namedItem('next');
       next.replaceChildren(...program.workouts.map(w=>new Option(w.name,w.id)));
       if(lift.programId===program.id)next.value=lift.nextWorkoutId;
@@ -1005,9 +1071,15 @@ if(typeof document!=='undefined'&&document.documentElement.dataset.ui==='compact
       sync();
     });
     form.addEventListener('change',sync);
-    form.addEventListener('input',ev=>{if(ev.target.name==='blockWeeks')sync();});sync();
+    form.addEventListener('input',ev=>{if(['oneRm','blockWeeks','bar'].includes(ev.target.name))sync();});
+    form.addEventListener('click',ev=>{
+      if(!ev.target.closest('[data-act=phase-early]'))return;
+      ev.stopPropagation();selectPhaseV22(form,lift);
+    });
+    sync();
   }
   function saveBlockEditorV21(x,program,data){
+    const old=x.programId===program.id?blockForV21(x):null;
     x.programId=program.id;
     x.nextWorkoutId=program.workouts.find(w=>w.id===data.get('next'))?.id||program.workouts[0].id;
     const spec=baseSpecV21(x.programId);
@@ -1018,7 +1090,9 @@ if(typeof document!=='undefined'&&document.documentElement.dataset.ui==='compact
     const perWeek=Number(data.get('blockFreq'))||spec.perWeek;
     const done=stage==='base'?Number(data.get('blockNext')):null;
     const cycles=stage==='base'?3:Number(stage);
-    x.block=normalizeBlockV21(x.programId,{enabled,weeks,perWeek,cycles,done,override:Number(data.get('blockPct'))});
+    const dropKg=Number(data.get('restartDrop'));
+    const peakRm=done===null?null:old?.done!=null?(old.peakRm??x.oneRm):x.oneRm;
+    x.block=normalizeBlockV21(x.programId,{enabled,weeks,perWeek,cycles,done,override:Number(data.get('blockPct')),dropKg,peakRm});
     if(done!==null)x.nextWorkoutId=program.workouts[0].id;
     if(enabled&&!(x.oneRm>0))throw Error('Za izračun baze vpiši svoj 1RM.');
     if(x.programId==='w531'&&!(x.trainingMax>0))throw Error('Vpiši tudi trening maksimum (TM).');
@@ -1082,17 +1156,19 @@ if(typeof document!=='undefined'&&document.documentElement.dataset.ui==='compact
     const st=p50GetV42(),l=st?.lifts[id];if(!l)throw Error('Vaje ni v Program +50.');
     const cur=p50WorkoutV42(l,st),progs=Object.values(st.programs),hist=(st.history||[]).filter(h=>h.liftId===id).slice(-6).reverse(),canUndo=(st.log||[]).some(e=>e.liftId===id);
     const sel=(name,items,val)=>`<select name="${name}">${items.map(([v,t])=>`<option value="${esc(v)}" ${String(val)===String(v)?'selected':''}>${esc(t)}</option>`).join('')}</select>`;
-    const histHtml=hist.length?`<div class="cg-section-label"><span>Zadnji treningi</span></div>${hist.map(h=>`<p class="cg-p50-hist"><b>${esc(new Date(h.at).toLocaleDateString('sl-SI'))}</b> ${esc(h.workoutName)} · ${h.sets.map(z=>fmt(z.kg)+'×'+z.reps).join(', ')}${h.outcome?` <small>${esc(h.outcome)}</small>`:''}</p>`).join('')}`:'';
+    const histHtml=hist.length?`<div class="cg-section-label"><span>Zadnji treningi</span></div>${hist.map(h=>`<p class="cg-p50-hist"><b>${esc(new Date(h.at).toLocaleDateString('sl-SI'))}</b> ${esc(h.workoutName)}${h.sets.length?' · '+h.sets.map(z=>fmt(z.kg)+'×'+z.reps).join(', '):''}${h.outcome?` <small>${esc(h.outcome)}</small>`:''}</p>`).join('')}`:'';
     sheet(l.name,`<div class="cg-two-fields"><label>1RM (kg)<input name="oneRm" type="number" min="0" max="2000" step="0.5" value="${l.oneRm}" required></label><label>Training max (kg)<input name="tm" type="number" min="0" max="2000" step="0.5" value="${l.trainingMax}" required></label></div><label>Program${sel('program',progs.map(p=>[p.id,p.name]),l.programId)}</label><div data-base-fields>${blockFieldsV21(l,l.programId,sel)}</div><label>Naslednji trening${sel('next',cur.program.workouts.map((w,i)=>[w.id,`${i+1}. ${w.name}`]),l.nextWorkoutId)}</label><div class="cg-two-fields"><label>Korak napredka (kg)<input name="inc" type="number" min="0.25" max="50" step="0.25" value="${l.increment}" required></label><label>Teža droga (kg)<input name="bar" type="number" min="0" max="100" step="0.5" value="${l.barWeight}"></label></div><div class="cg-two-fields"><label>Vrsta${sel('load',[['barbell','Drog'],['bodyweight','Lastna teža + pas'],['machine','Naprava']],l.loadMode)}</label><label>Del telesa${sel('cat',[['upper','Zgornji'],['lower','Spodnji']],l.category)}</label></div><p class="cg-footnote">Povezana s treningi: ${esc(p50LinksV42(id).join(', ')||'ni povezana')}. Nastavitve veljajo za vse povezane dni.</p>${p50LinkSelectV44(id)}${histHtml}<div class="cg-two-fields cg-exercise-actions">${button('p50-undo','Razveljavi zadnji napredek','cg-quiet',`data-lift="${esc(id)}" ${canUndo?'':'disabled'}`)}${button('p50-remove','Odstrani iz Program +50','cg-quiet cg-danger-btn',`data-lift="${esc(id)}"`)}</div>`,data=>{
       const next=p50CloneV42(),x=next?.lifts[id];if(!x)throw Error('Vaje ni več v Program +50.');
+      if(JSON.stringify(x)!==JSON.stringify(l))throw Error('Dvig se je medtem spremenil. Ponovno odpri nastavitve.');
       const num=(k,min,max)=>{const v=Number(data.get(k));if(!Number.isFinite(v)||v<min||v>max)throw Error('Preveri vrednost: '+k);return v;};
       const programId=next.programs[data.get('program')]?String(data.get('program')):x.programId,program=next.programs[programId];
       Object.assign(x,{oneRm:num('oneRm',0,2000),trainingMax:num('tm',0,2000),increment:num('inc',0.25,50),barWeight:num('bar',0,100),loadMode:['barbell','bodyweight','machine'].includes(data.get('load'))?data.get('load'):x.loadMode,category:data.get('cat')==='lower'?'lower':'upper'});
       if(x.loadMode!=='barbell')x.barWeight=0;
       saveBlockEditorV21(x,program,data);
       if(navigationLocked()&&JSON.stringify(x)!==JSON.stringify(l))throw Error('Pred spremembo faze ali bremena zaključi trening.');
+      const moved=recordPhaseChangeV22(next,l,x);
       const add=String(data.get('linkAdd')||'');if(add){const [di,itemId]=add.split(':');const all=getDayLists(),it=(all[di]||[]).find(r=>r&&r.id===itemId);if(it){if(navigationLocked()&&Number(di)===cd)throw Error('Med treningom poveži vajo tega dne v Treningu (gumb »Poveži«).');it.p50={lift:id};if(!saveDayLists(all))throw Error('Program ni shranjen.');}}
-      p50SaveV42(next);showDay(cd);notify(add?'Program +50 shranjen in vaja povezana.':'Program +50 shranjen.');
+      p50SaveV42(next);draft.clear();showDay(cd);notify(moved||(add?'Program +50 shranjen in vaja povezana.':'Program +50 shranjen.'));
     });
     bindBlockEditorV21(l,st.programs,sel);
   }
@@ -1423,8 +1499,13 @@ if(typeof document!=='undefined'&&document.documentElement.dataset.ui==='compact
       else if(act==='p50-link-here'){const ex=workoutCache.find(x=>x.key===b.dataset.key)||e;if(!ex)return;if(!compactCanRemoveExerciseV34(getSets()[ex.key]))throw Error('Vaja ima že potrjene serije. Poveži jo po treningu (Program → uredi vajo).');const st=p50GetV42();if(!st?.lifts[b.dataset.lift])throw Error('Vaje ni v Program +50.');const all=getDayLists(),it=all[cd]?.[ex.ei];if(!it||it.id!==ex.item.id)throw Error('Vaja ni več na tem dnevu.');it.p50={lift:b.dataset.lift};if(!saveDayLists(all))throw Error('Program ni shranjen.');draft.delete(ex.key);showDay(cd);notify(`»${ex.name}« je povezana s Program +50 (${st.lifts[b.dataset.lift].name}).`);}
       else if(act==='p50-paste'){pasteP50V43();return;}
       else if(act==='p50-paste-clip'){const area=dialog.querySelector('textarea[name="json"]');try{const t=await navigator.clipboard.readText();if(area&&t){area.value=t;notify('Besedilo prilepljeno.');}else notify('Odložišče je prazno.',true);}catch(e){notify('Telefon ne dovoli branja odložišča. Dolgo pritisni v polje in izberi Prilepi.',true);}return;}
-      else if(act==='p50-lift'){editP50LiftV42(b.dataset.lift);return;}
-      else if(act==='p50-undo'){const id=b.dataset.lift;if(!await ask('Razveljavim zadnji napredek te vaje? Faza, 1RM, TM in naslednji trening se vrnejo na stanje pred zadnjim treningom.','Razveljavi'))return;const st=p50CloneV42();const e=p50UndoLastV42(st,id);p50SaveV42(st);showDay(cd);notify(`Razveljavljeno: ${e.label}.`);}
+      else if(act==='p50-lift'){
+        const quick=!!b.closest('.cg-menu');
+        editP50LiftV42(b.dataset.lift);
+        if(quick)dialog.querySelector('[data-act=phase-early]:not([disabled])')?.click();
+        return;
+      }
+      else if(act==='p50-undo'){guardProgram();const id=b.dataset.lift;if(!await ask('Razveljavim zadnji napredek te vaje? Faza, 1RM, TM in naslednji trening se vrnejo na stanje pred zadnjim treningom.','Razveljavi'))return;const st=p50CloneV42();const e=p50UndoLastV42(st,id);p50SaveV42(st);draft.clear();showDay(cd);notify(`Razveljavljeno: ${e.label}.`);}
       else if(act==='p50-remove'){const id=b.dataset.lift;if(!await ask('Odstranim to vajo iz Program +50? Povezava s treningom se odstrani, serije in zgodovina treningov ostanejo.','Odstrani'))return;guardProgram();const st=p50CloneV42();if(!st?.lifts[id])return;delete st.lifts[id];st.order=st.order.filter(x=>x!==id);const all=getDayLists();Object.values(all).forEach(rows=>(rows||[]).forEach(it=>{if(it&&it.p50&&it.p50.lift===id)delete it.p50;}));if(!saveDayLists(all))throw Error('Program ni shranjen.');p50SaveV42(st);afterProgram();notify('Vaja odstranjena iz Program +50.');}
       else if(act==='summary-history'){const date=b.dataset.summaryDate;closeSheet(false);state.page='Napredek';state.progress='Zgodovina';selectDate(date||dateKey(new Date()));}
       else if(act==='theme-set'){const id=uiThemeIdV41({uiTheme:b.dataset.theme});commitStorageBatch([[V6_KEYS.settings,JSON.stringify({...getV6Settings(),uiTheme:id})]]);notify('Barvna tema: '+UI_THEMES_V41.find(t=>t.id===id).name+'.');}

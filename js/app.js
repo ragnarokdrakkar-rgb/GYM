@@ -580,7 +580,9 @@ function normalizeBlockV21(id,raw={},past=0){
   const done=enabled&&Number.isInteger(raw.done)&&raw.done>=0&&raw.done<weeks*perWeek?raw.done:null;
   const cycles=id==='w531'?(done!==null?3:[0,1,2].includes(raw.cycles)?raw.cycles:past%3):0;
   const override=[70,72.5,75,77.5,80].includes(raw.override)?raw.override:null;
-  return {enabled,weeks,perWeek,cycles,done,override};
+  const dropKg=id==='plus50'?([5,7.5].includes(raw.dropKg)?raw.dropKg:5):0;
+  const peakRm=done!==null&&Number.isFinite(raw.peakRm)&&raw.peakRm>0&&raw.peakRm<=2000?raw.peakRm:null;
+  return {enabled,weeks,perWeek,cycles,done,override,dropKg,peakRm};
 }
 function blockForV21(lift){return normalizeBlockV21(lift.programId,lift.block);}
 function baseWorkoutV21(lift){
@@ -592,6 +594,63 @@ function baseWorkoutV21(lift){
   const sets=Array.from({length:4},(_,i)=>({id:id+'_s'+(i+1),type:'normal',pct,reps:range}));
   return {base,index:b.done,total:b.weeks*b.perWeek,workout:{id,name:'Baza · '+(week+1)+'. teden',sets}};
 }
+// The last cycle's 1RM stays available through the whole base phase.
+// The new value is a programming reference. Personal bests and recorded sets never change.
+function cycleReferenceV22(lift){
+  const block=blockForV21(lift);
+  return block?.done!=null&&block.peakRm!=null?block.peakRm:lift.oneRm;
+}
+function restartPlanV22(lift,dropKg){
+  const before=cycleReferenceV22(lift);
+  const drop=lift.programId==='plus50'&&[5,7.5].includes(dropKg)?dropKg:0;
+  const after=Math.round((before-drop)*100)/100;
+  const valid=after>0&&(lift.loadMode!=='barbell'||after>=lift.barWeight);
+  return {before,drop,after:valid?after:before,valid:valid||drop===0};
+}
+function restartCycleV22(lift,b,result){
+  const change=restartPlanV22(lift,b.dropKg);
+  b.cycles=0;b.done=null;b.peakRm=null;
+  if(lift.programId!=='plus50')return;
+  result.oneRm=change.after;
+  if(!change.valid){
+    result.label+=' · prenizek 1RM za odbitek, preveri nastavitve';
+    return;
+  }
+  const kg=n=>String(n).replace('.',',');
+  result.label+=' · 1RM '+kg(change.before)+' → '+kg(change.after)+' kg';
+}
+// Used by the lift editor. A transition gets an undoable entry, never a fake workout.
+function recordPhaseChangeV22(state,previous,lift){
+  if(previous.programId!==lift.programId)return false;
+  const before=blockForV21(previous),b=blockForV21(lift);
+  if(!before||!b||(before.done===null)===(b.done===null))return false;
+  const startBase=b.done!==null,program=state.programs[lift.programId];
+  const old=p50WorkoutV42(previous,state);
+  const at=Date.now(),from=old.workout.name+' ('+(old.index+1)+'/'+old.total+')';
+  let label;
+  if(startBase){
+    if(!(lift.oneRm>0))throw Error('Za začetek baze potrebuješ veljaven 1RM.');
+    b.peakRm=lift.oneRm;
+    label='Prehod v bazo · 1RM '+String(lift.oneRm).replace('.',',')+' kg';
+  }else{
+    const reference={...previous,barWeight:lift.barWeight,loadMode:lift.loadMode};
+    if(!restartPlanV22(reference,b.dropKg).valid)throw Error('Po odbitku mora biti 1RM pozitiven in vsaj tolikšen kot teža droga.');
+    const result={oneRm:lift.oneRm,trainingMax:lift.trainingMax,label:'Nov cikel'};
+    restartCycleV22(reference,b,result);
+    lift.oneRm=result.oneRm;lift.trainingMax=result.trainingMax;
+    label=result.label;
+  }
+  lift.block=b;
+  lift.nextWorkoutId=program.workouts[0].id;
+  const entry={at,manualPhase:true,sessionId:'phase_'+at,liftId:lift.id,programId:lift.programId,workoutId:old.workout.id,workoutIndex:old.index,nextBefore:previous.nextWorkoutId,
+    oneRmBefore:previous.oneRm,oneRmAfter:lift.oneRm,tmBefore:previous.trainingMax,tmAfter:lift.trainingMax,label,amrap:[],cycleCompleted:false,blockBefore:before,blockAfter:b};
+  state.log=(state.log||[]).concat(entry).slice(-3000);
+  state.history=(state.history||[]).concat({liftId:lift.id,at,workoutName:from,programName:program.name,outcome:label,sets:[]}).slice(-3000);
+  if(lift.oneRm!==previous.oneRm||lift.trainingMax!==previous.trainingMax)
+    lift.maxLog=(lift.maxLog||[]).concat({at,oneRm:lift.oneRm,trainingMax:lift.trainingMax,note:label}).slice(-500);
+  return label;
+}
+
 function advanceBlockV21(lift,program,result){
   const b=blockForV21(lift);if(!b)return;
   if(b.done!==null){
@@ -599,19 +658,19 @@ function advanceBlockV21(lift,program,result){
     b.done++;
     result.label='Baza · opravljeno '+b.done+'/'+total;
     if(b.done>=total){
-      b.done=null;b.cycles=0;
       result.label+=' · nov začetek '+(program.id==='plus50'?'+50':'5/3/1');
+      restartCycleV22(lift,b,result);
     }
   }else if(result.cycleCompleted){
     if(program.id==='w531')b.cycles++;
     if(program.id==='plus50'||b.cycles===3){
       if(b.enabled){
-        b.done=0;
+        b.done=0;b.peakRm=result.oneRm;
         const word=b.weeks===1?'teden':b.weeks===2?'tedna':b.weeks<=4?'tedni':'tednov';
         result.label+=(program.id==='w531'?' · 3/3 cikli':'')+' · '+b.weeks+' '+word+' baze';
       }else{
-        b.cycles=0;
-        result.label+=' · baza izklopljena';
+        result.label=program.id==='plus50'?'Nov cikel brez baze':result.label+' · baza izklopljena';
+        restartCycleV22(lift,b,result);
       }
     }else result.label+=' · opravljenih '+b.cycles+'/3 ciklov';
   }
@@ -676,7 +735,7 @@ function p50ProgressionV42(lift,program,index,rows,state,plates){
   if(program.kind==='plus50'){const t=workout.sets.findIndex(s=>s.type==='test');if(t>=0){if(rows[t]&&rows[t].done){const d=p50DeltaV42(Math.round(p50NumV42(rows[t].reps)),lift.increment);oneRm=Math.max(0,p50RoundLoadV42(oneRm+d,step));label=d?`1RM ${d>0?'+':'−'}${String(Math.abs(d)).replace('.',',')} kg`:'1RM ostane enak';}else label='Test serija ni opravljena · 1RM ostane enak';}}
   if(program.kind==='linear5'&&isLast){const ok=workout.sets.every((s,i)=>rows[i]&&rows[i].done&&p50NumV42(rows[i].reps)>=Number((String(s.reps).match(/^\d+/)||['0'])[0]));if(ok){oneRm=p50RoundLoadV42(oneRm+lift.increment,step);label=`Uspešen cikel · 1RM +${String(lift.increment).replace('.',',')} kg`;}else label='Cikel se ponovi · 1RM ostane enak';}
   if(program.kind==='w531'){
-    const earlier=[];const entries=(state.log||[]).filter(e=>e.liftId===lift.id&&e.programId===program.id);for(let i=entries.length-1;i>=0;i--){if(entries[i].cycleCompleted)break;earlier.unshift(...(entries[i].amrap||[]));}
+    const earlier=[];const entries=(state.log||[]).filter(e=>e.liftId===lift.id&&e.programId===program.id);for(let i=entries.length-1;i>=0;i--){if(entries[i].cycleCompleted||entries[i].manualPhase)break;earlier.unshift(...(entries[i].amrap||[]));}
     const all=earlier.concat(amrap),missed=all.some(a=>a.min!=null&&a.reps<a.min),est=all.map(a=>p50E1rmV42(a.weight,a.reps)).filter(v=>v!=null),best=est.length?Math.max(...est):null;
     const d=lift.category==='lower'?Math.max(lift.increment,5):lift.increment;let next=lift.trainingMax,text;
     if(missed){next=p50RoundLoadV42(lift.trainingMax*0.9,step);text='Pod minimumom · TM −10 %';}
@@ -709,8 +768,9 @@ function p50ApplySessionV42(record,dayLists=getDayLists(),plates=(typeof getGym=
     }
     const before=blockForV21(lift);
     const r=base?{oneRm:lift.oneRm,trainingMax:lift.trainingMax,label:'',amrap:[],cycleCompleted:false}:p50ProgressionV42(lift,program,index,rows,state,plates);
-    const entry={at:Date.now(),sessionId:record.id,liftId:lift.id,programId:program.id,workoutId:workout.id,workoutIndex:index,oneRmBefore:lift.oneRm,oneRmAfter:r.oneRm,tmBefore:lift.trainingMax,tmAfter:r.trainingMax,amrap:r.amrap,cycleCompleted:r.cycleCompleted,blockBefore:before,nextBefore:lift.nextWorkoutId};
+    const entry={at:Date.now(),sessionId:record.id,liftId:lift.id,programId:program.id,workoutId:workout.id,workoutIndex:index,oneRmBefore:lift.oneRm,tmBefore:lift.trainingMax,amrap:r.amrap,cycleCompleted:r.cycleCompleted,blockBefore:before,nextBefore:lift.nextWorkoutId};
     advanceBlockV21(lift,program,r);
+    entry.oneRmAfter=r.oneRm;entry.tmAfter=r.trainingMax;
     lift.oneRm=r.oneRm;lift.trainingMax=r.trainingMax;
     lift.nextWorkoutId=program.workouts[base?0:(index+1)%program.workouts.length].id;
     const upcoming=p50WorkoutV42(lift,state);

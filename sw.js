@@ -1,5 +1,5 @@
-/* Workout Tracker service worker v2.1.0 */
-const CACHE_NAME = 'workout-tracker-v2.1.0';
+/* Workout Tracker service worker v2.2.0 */
+const CACHE_NAME = 'workout-tracker-v2.2.0';
 const CORE_FILES = [
   './',
   './index.html',

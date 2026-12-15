@@ -7,6 +7,18 @@
 3. Izberi **Po tednih** ali fiksno obremenitev od 70 do 80 % 1RM v korakih po 2,5 odstotne točke. Zaokroževanje upošteva opremo. Če v ciljnem območju ni mogoče sestaviti teže, aplikacija pusti polje prazno.
 4. Izberi **Shrani**. Spremembe programa uredi med treningoma. Če bazo izklopiš, se po zadnjem treningu običajnega programa začne nov običajni cikel.
 
+## Predčasni prehod
+
+V **Program → Baza** izberi dvig. Ko je trening zaključen, je enaka bližnjica na voljo tudi v meniju s tremi pikami ob imenu vaje.
+
+- **Začni bazo zdaj** preskoči preostale treninge in predlaga prvo vadbo baze. Izberi **Potrdi bazo**. Izhodišče za izračun bremen je trenutni 1RM.
+- **Začni nov cikel** preskoči preostale vadbe baze. Preveri izračun in izberi **Potrdi nov cikel**. Prvi trening uporabi novi programski maksimum.
+- **Prekliči prehod** umakne predlog. Za povrnitev že shranjenega prehoda izberi **Razveljavi zadnji napredek** pri istem dvigu.
+
+Pri +50 lbs je odbitek za nov cikel 5 kg ali 7,5 kg. Ob prehodu v bazo se shrani takratni 1RM. Pri 100 kg in odbitku 7,5 kg je novi programski 1RM 92,5 kg. Za prvo serijo 1. treninga se od te osnove izračuna 77,5 % in rezultat zaokroži glede na opremo. Ob izbiri 2,5-kilogramskih korakov dobiš 72,5 kg.
+
+Isti odbitek velja ob samodejnem zaključku baze oziroma neposredno po 14. treningu, če je baza izklopljena. Če bi bil novi maksimum nepozitiven ali nižji od teže droga, se samodejni odbitek izpusti in aplikacija te opozori. Pri 5/3/1 se nobeden od teh odbitkov ne uporablja.
+
 ## Privzeti program
 
 | Program | Vadbe istega dviga v bazi | Cilj od vpisanega 1RM | Delovne serije |
