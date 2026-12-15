@@ -241,3 +241,55 @@
 #cg-app[data-focus=true] .cg-rest-host:not(:empty){padding-bottom:10px}
 #cg-app .cg-rest-host:empty{display:none}
 #cg-app .cg-setrow2 input{scroll-margin-block:110px}
+
+/* Training base after the peak and the 5/3/1 cycle counter. */
+#cg-app .wt-base,#cg-app .wt-block-edit,#cg-app .wt-guide{
+  padding:12px 13px;border:1px solid var(--cg-line2);background:var(--cg-panel);
+  border-radius:14px;margin:10px 0 14px;min-width:0;
+}
+#cg-app .wt-base{
+  background:linear-gradient(112deg,var(--tint),var(--cg-panel));border-color:var(--edge);
+  font-size:13px;font-variant-numeric:tabular-nums;
+}
+#cg-app .wt-base>div{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+#cg-app .wt-base strong{font-size:13px;letter-spacing:-.02em;color:var(--cg-accent)}
+#cg-app .wt-base b{font-size:16px;letter-spacing:-.04em}
+#cg-app .wt-base span{color:var(--cg-muted);font-size:12px}
+#cg-app .wt-base .wt-base-track{margin:9px 0;gap:4px;flex-wrap:nowrap}
+#cg-app .wt-base-track i{flex:1;height:4px;background:var(--cg-line2);border-radius:8px}
+#cg-app .wt-base-track i.done{background:var(--cg-ok)}
+#cg-app .wt-base-track i.now{background:var(--cg-accent)}
+#cg-app .wt-block-edit p,#cg-app .wt-guide p,#cg-app .wt-base p{font-size:12px;color:var(--cg-muted);margin:7px 0 0;line-height:1.45}
+#cg-app .wt-block-edit b,#cg-app .wt-guide b{color:var(--cg-text);font-weight:620}
+#cg-app .wt-guide summary{font-weight:660;cursor:pointer;font-size:14px}
+#cg-app .wt-block-edit>strong{font-size:15px;letter-spacing:-.025em}
+#cg-app .wt-block-edit label{margin:9px 0 0}
+#cg-app .wt-block-edit .cg-two-fields{align-items:end;gap:8px}
+#cg-app .wt-block-edit .cg-two-fields select{font-size:14px}
+#cg-app .wt-block-edit [data-base-hint]{color:var(--cg-accent);font-weight:580}
+#cg-app .wt-block-edit [hidden],#cg-app .cg-sheet label[hidden]{display:none!important}
+#cg-app .wt-guide+.cg-section-label{margin-top:22px}
+#cg-app .cg-main .cg-p50-line{font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+@media (max-width:355px){#cg-app .wt-base,#cg-app .wt-block-edit{padding:10px}#cg-app .wt-block-edit .cg-two-fields{grid-template-columns:1fr}}
+
+
+#cg-app .cg-setrow2.current .cg-loadviz{grid-column:1/-1;width:100%;margin-inline:auto}
+#cg-app .wt-preview ol{display:flex;flex-direction:column;list-style:none;padding:0;margin:6px 0 14px}
+#cg-app .wt-preview li{display:flex;align-items:center;gap:12px;padding:8px 0;font-size:14px;font-weight:600;letter-spacing:-.02em;border-bottom:1px solid var(--cg-line);font-variant-numeric:tabular-nums}
+#cg-app .wt-preview li span{color:var(--cg-muted);min-width:24px;text-align:center}
+#cg-app .wt-preview .cg-footnote{text-align:center;margin:10px 0 2px}
+
+#cg-app .wt-base-track .wt-block-bar{height:5px;background:linear-gradient(to right,var(--cg-accent) var(--pct),var(--cg-line2) var(--pct))}
+#cg-app .wt-program-top{align-items:center;gap:12px}
+#cg-app button.wt-base-link{flex:none;padding:0 16px;min-height:42px;border-radius:12px;background:var(--tint);border:1px solid var(--edge);color:var(--cg-accent);font-weight:680}
+#cg-app .cg-sheet label.wt-base-toggle{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:10px;margin:0;color:var(--cg-text);min-height:43px;cursor:pointer}
+#cg-app .wt-base-toggle strong,#cg-app .wt-base-toggle small{display:block}
+#cg-app .wt-base-toggle strong{font-size:16px;letter-spacing:-.03em}
+#cg-app .wt-base-toggle small{font-size:12px;color:var(--cg-muted);margin-top:3px}
+#cg-app .wt-base-toggle input[type=checkbox]{appearance:none;flex:none;margin:0;width:46px;height:28px;min-height:28px;border:none;padding:3px;background:var(--cg-line2);border-radius:20px;transition:background .16s;cursor:pointer}
+#cg-app .wt-base-toggle input:checked{background:var(--cg-accent-fill)}
+#cg-app .wt-base-toggle input:before{display:block;content:'';border-radius:50%;width:22px;height:22px;background:#fff;box-shadow:0 1px 3px #0004;transition:transform .16s}
+#cg-app .wt-base-toggle input:checked:before{transform:translateX(18px)}
+#cg-app .wt-block-edit [data-base-hint]{font-size:14px;font-weight:650}
+#cg-app .wt-block-edit [data-base-options]{border-block:1px solid var(--cg-line);margin:10px 0;padding:2px 0 12px}
+#cg-app .wt-block-edit input,#cg-app .wt-block-edit select{font-variant-numeric:tabular-nums}

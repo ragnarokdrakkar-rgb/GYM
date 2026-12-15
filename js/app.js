@@ -162,7 +162,7 @@ function exerciseTargetSetsV19(item,wk,key){
   const base=p50?p50.sets.length:item?.progMode==='531'?3:manual>0
     ?(wk?.dl?Math.min(3,manual):manual)
     :wk?.dl?3:(Number(item?.m?wk?.sM:wk?.sA)||4);
-  return Math.max(1,Math.round(base)+(Math.trunc(Number(getExtraSets(key)))||0));
+  return Math.max(p50?.base?4:1,Math.round(base)+(Math.trunc(Number(getExtraSets(key)))||0));
 }
 function nsf(di,ei,wk,exKey){
   return exerciseTargetSetsV19(PROG.days[di]?.ex?.[ei],wk,exKey);
@@ -549,6 +549,13 @@ function p50NormalizeV42(raw){
     .filter(s=>s&&lifts[s.liftId||s.exerciseId]).slice(-3000).map(s=>({liftId:p50TextV42(s.liftId||s.exerciseId,80),at:p50NumV42(s.at??s.completedAt,0),workoutName:p50TextV42(s.workoutName,80),programName:p50TextV42(s.programName,80),outcome:p50TextV42(s.outcome,160),
       sets:(Array.isArray(s.sets)?s.sets:[]).slice(0,50).filter(z=>z&&(z.done??true)).map(z=>({kg:Math.max(0,p50NumV42(z.kg??z.actualWeight??z.plannedWeight)),reps:Math.max(0,Math.round(p50NumV42(z.reps??z.actualReps))),type:types.includes(z.type)?z.type:'normal'}))}));
   const log=own&&Array.isArray(raw.log)?raw.log.slice(-3000).filter(e=>e&&lifts[e.liftId]).map(e=>({...e,liftId:String(e.liftId),sessionId:p50TextV42(e.sessionId,120),label:p50TextV42(e.label,160)})):[];
+  // Earlier versions have no separate counter. Retain the completed ordinary cycles in the app log.
+  const completed=new Map();
+  for(const entry of log)if(entry.programId==='w531'&&entry.cycleCompleted)completed.set(entry.liftId,(completed.get(entry.liftId)||0)+1);
+  for(const lift of Object.values(lifts)){
+    const b=normalizeBlockV21(lift.programId,own?src[lift.id]?.block:null,completed.get(lift.id)||0);
+    if(b)lift.block=b;
+  }
   return {version:1,importedAt:own?raw.importedAt||null:new Date().toISOString(),programs,lifts,order:Object.keys(lifts),history,log};
 }
 // Read-only view, cached by the stored text (set counts are asked for on every render).
@@ -558,7 +565,84 @@ function p50GetV42(){let text=null;try{text=localStorage.getItem(P50_KEY);}catch
 function p50CloneV42(){const s=p50GetV42();return s?JSON.parse(JSON.stringify(s)):null;}
 function p50SaveV42(state){const text=JSON.stringify(state);if(typeof commitStorageBatch==='function')commitStorageBatch([[P50_KEY,text]]);else localStorage.setItem(P50_KEY,text);p50CacheV42={text:undefined,state:null};return true;}
 function p50LiftOfV42(item,state=p50GetV42()){const id=item&&item.p50&&item.p50.lift;return state&&id&&state.lifts[id]?state.lifts[id]:null;}
-function p50WorkoutV42(lift,state){const p=state.programs[lift.programId]||state.programs.plus50;const i=Math.max(0,p.workouts.findIndex(w=>w.id===lift.nextWorkoutId));return {program:p,workout:p.workouts[i],index:i,total:p.workouts.length};}
+// A lift can appear on multiple days. Count its completed sessions, never calendar time.
+function baseSpecV21(programId){
+  if(programId==='plus50')return {weeks:4,perWeek:2,low:8,high:10,pct:[70,72.5,75,75]};
+  if(programId==='w531')return {weeks:2,perWeek:1,low:6,high:8,pct:[70,75]};
+  return null;
+}
+function normalizeBlockV21(id,raw={},past=0){
+  const spec=baseSpecV21(id);if(!spec)return null;
+  raw=raw||{};
+  const perWeek=[1,2,3,4].includes(raw.perWeek)?raw.perWeek:spec.perWeek;
+  const weeks=Number.isInteger(raw.weeks)&&raw.weeks>=1&&raw.weeks<=52?raw.weeks:spec.weeks;
+  const enabled=raw.enabled!==false;
+  const done=enabled&&Number.isInteger(raw.done)&&raw.done>=0&&raw.done<weeks*perWeek?raw.done:null;
+  const cycles=id==='w531'?(done!==null?3:[0,1,2].includes(raw.cycles)?raw.cycles:past%3):0;
+  const override=[70,72.5,75,77.5,80].includes(raw.override)?raw.override:null;
+  return {enabled,weeks,perWeek,cycles,done,override};
+}
+function blockForV21(lift){return normalizeBlockV21(lift.programId,lift.block);}
+function baseWorkoutV21(lift){
+  const b=blockForV21(lift);if(!b||b.done===null)return null;
+  const spec=baseSpecV21(lift.programId),week=Math.floor(b.done/b.perWeek);
+  const pct=b.override??spec.pct[Math.min(week,spec.pct.length-1)],range=spec.low+'–'+spec.high;
+  const base={...b,week:week+1,pct,range};
+  const id='base_'+lift.programId+'_'+(b.done+1);
+  const sets=Array.from({length:4},(_,i)=>({id:id+'_s'+(i+1),type:'normal',pct,reps:range}));
+  return {base,index:b.done,total:b.weeks*b.perWeek,workout:{id,name:'Baza · '+(week+1)+'. teden',sets}};
+}
+function advanceBlockV21(lift,program,result){
+  const b=blockForV21(lift);if(!b)return;
+  if(b.done!==null){
+    const total=b.perWeek*b.weeks;
+    b.done++;
+    result.label='Baza · opravljeno '+b.done+'/'+total;
+    if(b.done>=total){
+      b.done=null;b.cycles=0;
+      result.label+=' · nov začetek '+(program.id==='plus50'?'+50':'5/3/1');
+    }
+  }else if(result.cycleCompleted){
+    if(program.id==='w531')b.cycles++;
+    if(program.id==='plus50'||b.cycles===3){
+      if(b.enabled){
+        b.done=0;
+        const word=b.weeks===1?'teden':b.weeks===2?'tedna':b.weeks<=4?'tedni':'tednov';
+        result.label+=(program.id==='w531'?' · 3/3 cikli':'')+' · '+b.weeks+' '+word+' baze';
+      }else{
+        b.cycles=0;
+        result.label+=' · baza izklopljena';
+      }
+    }else result.label+=' · opravljenih '+b.cycles+'/3 ciklov';
+  }
+  lift.block=b;
+}
+// Nearest load within the prescribed range. A coarse plate set can leave no valid load.
+function baseWeightV21(lift,pct,plates){
+  const rm=lift.oneRm;
+  if(!(rm>0))return null;
+  const nearest=p50RoundAvailableV42(rm*pct/100,lift,plates);
+  const low=Math.ceil(rm*70-1e-6),high=Math.floor(rm*80+1e-6);
+  if(Math.round(nearest*100)>=low&&Math.round(nearest*100)<=high)return nearest;
+  const start=Math.round((lift.loadMode==='barbell'?lift.barWeight:0)*100);
+  if(start>high)return null;
+  const factor=lift.loadMode==='bodyweight'?1:2;
+  const coins=[...new Set((plates?.length?plates:[1.25,2.5,5,10,20,25]).map(x=>factor*Math.round(Number(x)*100)).filter(x=>x>0))];
+  const ok=new Uint8Array(high+1);ok[start]=1;
+  let best=null,dist=Infinity;
+  for(let i=start;i<=high;i++){
+    for(const c of coins)if(i>=c&&ok[i-c]){ok[i]=1;break;}
+    if(ok[i]&&i>=low&&Math.abs(i-rm*pct)<dist){best=i/100;dist=Math.abs(i-rm*pct);}
+  }
+  return best;
+}
+function p50WorkoutV42(lift,state){
+  const p=state.programs[lift.programId]||state.programs.plus50;
+  const base=baseWorkoutV21(lift);
+  if(base)return {...base,program:{...p,basis:'oneRm'}};
+  const i=Math.max(0,p.workouts.findIndex(w=>w.id===lift.nextWorkoutId));
+  return {program:p,workout:p.workouts[i],index:i,total:p.workouts.length};
+}
 function p50StepV42(lift,plates){const list=(plates||[]).map(Number).filter(v=>v>0).sort((a,b)=>a-b);const smallest=list[0]||1.25;return Math.max(0.1,smallest*(lift.loadMode==='bodyweight'?1:2));}
 // Round a total load to one that can be built with the gym's plates (per side; bar counted for barbells).
 const p50RoundMemoV42=new Map();
@@ -577,9 +661,10 @@ function p50RoundAvailableRawV42(value,lift,plates){
 // The sets a linked roster exercise should do now: [{kg,reps,repsText,type,pct}] plus context.
 function p50PlanV42(item,state=p50GetV42(),plates=(typeof getGym==='function'?getGym().plates:null)){
   const lift=p50LiftOfV42(item,state);if(!lift)return null;
-  const {program,workout,index,total}=p50WorkoutV42(lift,state),basis=program.basis==='trainingMax'?lift.trainingMax:lift.oneRm;
-  const sets=workout.sets.map(s=>{const lead=String(s.reps).match(/^\d+/);return {kg:p50RoundAvailableV42(basis*s.pct/100,lift,plates),reps:s.type==='test'?'':lead?lead[0]:'',repsText:s.reps,type:s.type,pct:s.pct};});
-  return {lift,program,workout,index,total,basis,sets};
+  const {program,workout,index,total,base}=p50WorkoutV42(lift,state),basis=program.basis==='trainingMax'?lift.trainingMax:lift.oneRm;
+  const baseKg=base?baseWeightV21(lift,base.pct,plates):null;
+  const sets=workout.sets.map(s=>{const lead=String(s.reps).match(/^\d+/);return {kg:base?(baseKg??''):p50RoundAvailableV42(basis*s.pct/100,lift,plates),reps:s.type==='test'?'':lead?lead[0]:'',repsText:s.reps,type:s.type,pct:s.pct};});
+  return {lift,program,workout,index,total,basis,sets,base};
 }
 function p50DeltaV42(reps,increment){if(reps<=1)return -increment;if(reps>=7)return 2*increment;return reps>=5?increment:0;}
 function p50E1rmV42(weight,reps){const r=Math.min(12,p50NumV42(reps));if(r<=0)return null;return r===1?p50NumV42(weight):p50NumV42(weight)*(1+r/30);}
@@ -608,26 +693,70 @@ function p50ApplySessionV42(record,dayLists=getDayLists(),plates=(typeof getGym=
   const roster=(dayLists&&dayLists[record.dayIdx])||[],changes=[],seen=new Set();
   for(const ex of record.exercises){
     const item=roster.find(it=>it&&it.id&&it.id===ex.rosterId);const lift=p50LiftOfV42(item,state);if(!lift||seen.has(lift.id))continue;
-    const done=(ex.sets||[]).filter(s=>s&&s.done&&s.type!=='warmup');if(!done.length)continue;
+    const done=(ex.sets||[]).filter(s=>s&&s.done&&!s.warm&&s.type!=='warmup');if(!done.length)continue;
     if(typeof p50IsSkippedV45==='function'&&p50IsSkippedV45(ex.key)){const w=p50WorkoutV42(lift,state);changes.push({name:ex.name,lift:lift.name,from:`${w.workout.name} (${w.index+1}/${w.total})`,to:w.workout.name,label:'Danes brez programa · program ostane',skipped:true});continue;}
     if((state.log||[]).some(e=>e.sessionId===record.id&&e.liftId===lift.id))continue;
     seen.add(lift.id);
-    const {program,index,workout,total}=p50WorkoutV42(lift,state),rows=(ex.sets||[]).filter(s=>s&&s.type!=='warmup').map(s=>({kg:s.kg,reps:s.reps,done:!!s.done}));
-    const r=p50ProgressionV42(lift,program,index,rows,state,plates),next=program.workouts[(index+1)%program.workouts.length];
-    const entry={at:Date.now(),sessionId:record.id,liftId:lift.id,programId:program.id,workoutId:workout.id,workoutIndex:index,oneRmBefore:lift.oneRm,oneRmAfter:r.oneRm,tmBefore:lift.trainingMax,tmAfter:r.trainingMax,label:r.label,amrap:r.amrap,cycleCompleted:r.cycleCompleted};
+    const {index,workout,total,base}=p50WorkoutV42(lift,state);
+    const program=state.programs[lift.programId];
+    const rows=(ex.sets||[]).filter(s=>s&&!s.warm&&s.type!=='warmup').map(s=>({kg:s.kg,reps:s.reps,done:!!s.done}));
+    const from=`${workout.name} (${index+1}/${total})`;
+    // Do not count a partial final peak, transition week or base workout as complete.
+    const transition=blockForV21(lift)?.enabled&&index===total-1;
+    if((base||transition)&&done.length<workout.sets.length){
+      changes.push({name:ex.name,lift:lift.name,from,to:workout.name,label:`${done.length}/${workout.sets.length} serij · ponovi vadbo`,skipped:true});
+      continue;
+    }
+    const before=blockForV21(lift);
+    const r=base?{oneRm:lift.oneRm,trainingMax:lift.trainingMax,label:'',amrap:[],cycleCompleted:false}:p50ProgressionV42(lift,program,index,rows,state,plates);
+    const entry={at:Date.now(),sessionId:record.id,liftId:lift.id,programId:program.id,workoutId:workout.id,workoutIndex:index,oneRmBefore:lift.oneRm,oneRmAfter:r.oneRm,tmBefore:lift.trainingMax,tmAfter:r.trainingMax,amrap:r.amrap,cycleCompleted:r.cycleCompleted,blockBefore:before,nextBefore:lift.nextWorkoutId};
+    advanceBlockV21(lift,program,r);
+    lift.oneRm=r.oneRm;lift.trainingMax=r.trainingMax;
+    lift.nextWorkoutId=program.workouts[base?0:(index+1)%program.workouts.length].id;
+    const upcoming=p50WorkoutV42(lift,state);
+    entry.label=r.label;
+    entry.blockAfter=blockForV21(lift);
     state.log=(state.log||[]).concat(entry).slice(-3000);
-    state.history=(state.history||[]).concat({liftId:lift.id,at:entry.at,workoutName:workout.name,programName:program.name,outcome:r.label,sets:done.map(s=>({kg:p50NumV42(s.kg),reps:Math.round(p50NumV42(s.reps)),type:'normal'}))}).slice(-3000);
-    if(r.oneRm!==lift.oneRm||r.trainingMax!==lift.trainingMax)lift.maxLog=(lift.maxLog||[]).concat({at:entry.at,oneRm:r.oneRm,trainingMax:r.trainingMax,note:r.label}).slice(-500);
-    lift.oneRm=r.oneRm;lift.trainingMax=r.trainingMax;lift.nextWorkoutId=next.id;
-    changes.push({name:ex.name,lift:lift.name,from:`${workout.name} (${index+1}/${total})`,to:next.name,label:r.label,oneRmBefore:entry.oneRmBefore,oneRmAfter:r.oneRm});
+    const phase=base?`Baza · ${index+1}/${total}`:program.id==='w531'?`Cikel ${before.cycles+1} · ${workout.name}`:workout.name;
+    state.history=(state.history||[]).concat({liftId:lift.id,at:entry.at,workoutName:phase,programName:program.name,outcome:r.label,sets:done.map(s=>({kg:p50NumV42(s.kg),reps:Math.round(p50NumV42(s.reps)),type:'normal'}))}).slice(-3000);
+    if(r.oneRm!==entry.oneRmBefore||r.trainingMax!==entry.tmBefore)lift.maxLog=(lift.maxLog||[]).concat({at:entry.at,oneRm:r.oneRm,trainingMax:r.trainingMax,note:r.label}).slice(-500);
+    changes.push({name:ex.name,lift:lift.name,from,to:upcoming.workout.name+(upcoming.base?` (${upcoming.index+1}/${upcoming.total})`:''),label:r.label,oneRmBefore:entry.oneRmBefore,oneRmAfter:r.oneRm});
   }
   return {state,changes};
+}
+// Save the session, next prescription and cleared one-day skips in the same transaction.
+// The automatic post-workout backup must already include this progress.
+function stageProgramV21(record,updates){
+  const result=p50ApplySessionV42(record);
+  if(result.state&&result.changes.some(c=>!c.skipped))updates.set(P50_KEY,JSON.stringify(result.state));
+  const skips=p50SkipMapV45(),keys=(record.exercises||[]).map(x=>x.key).filter(k=>skips[k]);
+  if(keys.length){keys.forEach(k=>delete skips[k]);updates.set(P50_SKIP_KEY,JSON.stringify(skips));}
+  if(result.changes.length){
+    record.programChanges=result.changes;
+    // A one-workout adjustment cannot change the size of the next linked plan.
+    if(typeof getSetCounts==='function'){
+      const counts=getSetCounts(),linked=getDayLists()?.[record.dayIdx]||[];
+      let changed=false;
+      for(const ex of record.exercises){
+        if(!counts[ex.key]||!linked.some(it=>it?.id===ex.rosterId&&it.p50))continue;
+        if(!ex.sets?.some(r=>r?.done&&!r.warm&&r.type!=='warmup'))continue;
+        delete counts[ex.key];changed=true;
+      }
+      if(changed)updates.set(LS.setcounts,JSON.stringify(counts));
+    }
+  }
 }
 // Undo the latest progression of a lift (restores 1RM, TM and its next workout).
 function p50UndoLastV42(state,liftId){
   const lift=state&&state.lifts[liftId];if(!lift)throw new Error('Vaje ni v Program +50.');
   const i=(state.log||[]).map(e=>e.liftId).lastIndexOf(liftId);if(i<0)throw new Error('Za to vajo ni zabeleženega napredka.');
-  const e=state.log[i];lift.oneRm=e.oneRmBefore;lift.trainingMax=e.tmBefore;lift.nextWorkoutId=e.workoutId;
+  const e=state.log[i];
+  if(e.programId!==lift.programId)throw Error('Zadnji zapis pripada drugemu programu.');
+  lift.oneRm=e.oneRmBefore;lift.trainingMax=e.tmBefore;lift.nextWorkoutId=e.nextBefore||e.workoutId;
+  if(e.blockBefore)lift.block=normalizeBlockV21(e.programId,e.blockBefore);
+  else if(lift.block&&e.programId==='w531'&&e.cycleCompleted)lift.block.cycles=(lift.block.cycles+2)%3;
+  const last=lift.maxLog?.at(-1);
+  if(last&&last.at===e.at&&last.note===e.label)lift.maxLog.pop();
   state.log=state.log.slice(0,i).concat(state.log.slice(i+1));
   const h=(state.history||[]).map(x=>x.liftId+'|'+x.at).lastIndexOf(liftId+'|'+e.at);if(h>=0)state.history=state.history.slice(0,h).concat(state.history.slice(h+1));
   return e;
@@ -7247,7 +7376,12 @@ async function transitionSessionV18(){
   if(!retryPendingStorageWrites()){toast('Trening še ni shranjen. Ponovi shranjevanje ali izvozi čakajoče podatke.','err');return false;}
   const end=new Date(),dur=Math.floor(sessionElapsedV2(end.getTime(),ctx)/1000),durMin=Math.max(0,Math.floor(dur/60)),record=buildImmutableSessionRecord(sessStart,end,durMin,ctx);
   const sessions=getSessions().filter(s=>s.id!==record.id);sessions.unshift(record);
-  try{commitStorageBatch(new Map([[LS.sessions,JSON.stringify(sessions)],[LS_SESS,null],['wt_session_draft_v6',null]]));}
+  try{
+    const updates=new Map([[LS_SESS,null],['wt_session_draft_v6',null]]);
+    if(typeof stageProgramV21==='function')stageProgramV21(record,updates);
+    updates.set(LS.sessions,JSON.stringify(sessions));
+    commitStorageBatch(updates);
+  }
   catch(error){toast(error.message,'err');return false;}
   clearInterval(stInt);stRun=false;if(dot)dot.classList.remove('on');
   document.getElementById('st-b').textContent='Začni trening';document.getElementById('st-b').classList.remove('active');document.getElementById('st-d').textContent='00:00:00';document.getElementById('st-s').textContent=`Zadnji: ${durMin}min · ${record.dayName}`;

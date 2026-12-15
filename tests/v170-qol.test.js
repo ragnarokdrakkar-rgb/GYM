@@ -51,7 +51,7 @@ test('workout summary: totals without warm-ups, comparison with the previous run
   assert.equal(JSON.stringify(d2.records),'[{"name":"Veslanje","kg":77.5,"prev":75}]');
   const first=sum({id:'x',dayIdx:3,dayName:'Noge',exercises:[ex('Počep',[[100,5]])]},[prev]);
   assert.equal(first.prev,null);assert.equal(JSON.stringify(first.records),'[]','no history = no record');
-  assert.match(shell,/if\(wasRunning&&!stRun\)\{const t=currentTimerV6\(\);if\(t\)stopT\(t\.key\);state\.focus=false;state\.openRow='';const rec=getSessions\(\)\[0\];if\(rec\)\{const p50=applyP50AfterSessionV42\(rec\);render\(\);workoutSummaryV41\(rec,p50\);return;\}\}/);
+  assert.match(shell,/if\(wasRunning&&!stRun\)\{const t=currentTimerV6\(\);if\(t\)stopT\(t\.key\);state\.focus=false;state\.openRow='';const rec=getSessions\(\)\[0\];if\(rec\)\{const p50=rec\.programChanges\|\|\[\];render\(\);workoutSummaryV41\(rec,p50\);return;\}\}/);
   assert.match(shell,/<b>\$\{sign\(d\.prev\.dSets\)\}<\/b> \$\{serij\(Math\.abs\(d\.prev\.dSets\)\)\}, <b>\$\{sign\(d\.prev\.dTonnage\)\} kg<\/b> tonaže\./);
   assert.match(shell,/else if\(act==='summary-history'\)\{const date=b\.dataset\.summaryDate;/,'not data-date, which the calendar branch would catch first');
 });

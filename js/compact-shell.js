@@ -158,7 +158,9 @@ function p50MatchLiftV44(exName,state){
 function p50DeviationV47(planSets,rows,extra){
   const dev={extra:Math.trunc(Number(extra))||0,changed:[]};
   (planSets||[]).forEach((st,i)=>{const r=(rows||[])[i];if(!r||r.done||r.manual!==true)return;const kg=String(r.kg??'').trim(),reps=String(r.reps??'').trim();
-    if((kg!==''&&Number(kg)!==Number(st.kg))||(reps!==''&&st.reps!==''&&Number(reps)!==Number(st.reps)))dev.changed.push(i);});
+    const [lo,hi]=String(st.repsText||'').split('–').map(Number);
+    const inRange=hi>=lo&&Number(reps)>=lo&&Number(reps)<=hi;
+    if((kg!==''&&Number(kg)!==Number(st.kg))||(reps!==''&&st.reps!==''&&!inRange&&Number(reps)!==Number(st.reps)))dev.changed.push(i);});
   dev.any=dev.extra!==0||dev.changed.length>0;return dev;
 }
 // Pasted Program +50 backup text: tolerant of a BOM, whitespace and text around the JSON object.
@@ -282,10 +284,12 @@ if(typeof document!=='undefined'&&document.documentElement.dataset.ui==='compact
   function hapticV41(){try{const H=window.Capacitor?.Plugins?.Haptics;if(H&&typeof H.impact==='function'){Promise.resolve(H.impact({style:'MEDIUM'})).catch(()=>{});return;}if(navigator.vibrate)navigator.vibrate(25);}catch(e){}}
   function guardProgram(){if(stRun||window.v6RecoveryPending||localStorage.getItem(LS_SESS))throw Error('Najprej zaključi ali obnovi aktivni trening.');}
   function currentRows(){
-    const all=getSets(),history=sessions();return activeWorkoutEntriesV19(getCyc().num,cw,cd).map(({item,exerciseIndex,key})=>{
+    const all=getSets(),history=sessions();
+    const finished=!stRun&&!window.v6RecoveryPending&&history.some(s=>sessionMatchesPlanV18(s,{cycle:getCyc().num,dayIdx:cd,weekIdx:cw}));
+    return activeWorkoutEntriesV19(getCyc().num,cw,cd).map(({item,exerciseIndex,key})=>{
       const progress=exerciseProgressV20(key),saved=all[key]||[],pending=window.WTFocusPatchV10.readPending(key),name=currentExerciseName(cd,exerciseIndex,key),last=compactStrengthSeriesV26(history,compactNameV26(name)).at(-1)||null;
       const previous=last?(history[last.si]?.exercises||[]).filter(x=>compactNameV26(x.name)===compactNameV26(name)).flatMap(x=>x.sets||[]).filter(r=>r?.done&&!r.warm&&r.type!=='warmup'):[];
-      return {key,item,previous,ei:exerciseIndex,name,target:progress.total,done:progress.done,status:compactStatusV27(progress),rows:saved,pending,last,rest:restForEx(item.id,name,item.r||90),p50:item.p50&&!p50IsSkippedV45(key)?p50PlanV42(item):null,p50Off:item.p50&&p50IsSkippedV45(key)?p50PlanV42(item):null};
+      return {key,item,previous,finished,ei:exerciseIndex,name,target:progress.total,done:progress.done,status:compactStatusV27(progress),rows:saved,pending,last,rest:restForEx(item.id,name,item.r||90),p50:item.p50&&!p50IsSkippedV45(key)?p50PlanV42(item):null,p50Off:item.p50&&p50IsSkippedV45(key)?p50PlanV42(item):null};
     });
   }
   function activeExercise(){return workoutCache.find(e=>e.key===state.active)||workoutCache[0];}
@@ -317,13 +321,18 @@ if(typeof document!=='undefined'&&document.documentElement.dataset.ui==='compact
   function setTable(e){
     const p=e.pending,cur=p&&!p.complete?p.setIndex:-1;
     const rows=Array.from({length:e.target},(_,i)=>setRow(e,i,cur)).join('');
-    const lastRowDone=!!(e.rows[e.target-1]||{}).done,removeDisabled=e.target<=1||lastRowDone;
+    const lastRowDone=!!(e.rows[e.target-1]||{}).done,removeDisabled=e.target<=(e.p50?.base?4:1)||lastRowDone;
     const manualNote=e.rows.slice(0,e.target).some(r=>r?.manual===true&&!r.done)?`<p class="cg-manual-note"><i class="cg-manual-dot" aria-hidden="true"></i>Ročno vpisana teža ostane, ko potrdiš prejšnjo serijo.</p>`:'';
     return `<div class="cg-settable"><div class="cg-settable-head"><span>#</span><span>Prejšnjič</span><span>kg</span><span>Pon.</span><span>RPE</span><span>✓</span></div>${rows}</div>${manualNote}<div class="cg-log-footer"><div class="wt-count">${button('set-remove-last','−','cg-link',(removeDisabled?'disabled ':'')+'aria-label="Odstrani zadnjo serijo"')}${button('set-add-one','+ Serija','cg-link',(e.target>=30?'disabled ':'')+'aria-label="Dodaj serijo"')}</div>${cur>=0?button('wt-log',icon('check')+'Potrdi serijo','cg-action',busy?'disabled':''):button('wt-next','Naprej '+icon('right'),'cg-action')}</div>`;
   }
   function logger(e){
+    if(e.p50&&e.finished&&e.done){
+      const p=e.p50;
+      const sets=p.sets.map((s,i)=>`<li><span>${i+1}</span>${s.kg===''?'—':fmt(s.kg)+' kg'} × ${esc(s.repsText)}</li>`).join('');
+      return `<div class="cg-logger wt-preview"><div class="cg-section-label">Naslednja vadba</div>${state.focus?'':p50LineV42(e)}<ol>${sets}</ol>${button('session-start','Začni novo vadbo','cg-action cg-full')}<p class="cg-footnote">Prejšnja vadba je shranjena v zgodovini.</p></div>`;
+    }
     const pending=e.pending&&!e.pending.complete,allDone=e.target>0&&e.done>=e.target;
-    let prescription='';if(e.item.progMode==='531'){const rows=get531Prescription(e.item.lift531||infer531LiftV16(e.name),cw);prescription=`<details class="cg-531" data-prescription ${prescriptionOpen.has(e.key)?'open':''}><summary>5/3/1 · načrt serij</summary>${rows?`<table>${rows.map((r,i)=>`<tr><td>${i+1}</td><td>${r.pct}%</td><td>${fmt(r.kg)} kg</td><td>× ${esc(r.reps)}</td></tr>`).join('')}</table>`:'Training max nastavi v Nastavitvah → 5/3/1.'}</details>`;}
+    let prescription='';if(!e.p50&&e.item.progMode==='531'){const rows=get531Prescription(e.item.lift531||infer531LiftV16(e.name),cw);prescription=`<details class="cg-531" data-prescription ${prescriptionOpen.has(e.key)?'open':''}><summary>5/3/1 · načrt serij</summary>${rows?`<table>${rows.map((r,i)=>`<tr><td>${i+1}</td><td>${r.pct}%</td><td>${fmt(r.kg)} kg</td><td>× ${esc(r.reps)}</td></tr>`).join('')}</table>`:'Training max nastavi v Nastavitvah → 5/3/1.'}</details>`;}
     const sugNote=pending&&!e.p50&&lastSuggestionV41(e.last)&&!e.done?' · siva vrednost je predlog, potrdi s kljukico':'';
     return `<div class="cg-logger"><div class="cg-last">${e.last?`Zadnjič ${fmt(e.last.kg)} kg × ${esc(e.last.reps)}${e.last.rpe?' · RPE '+esc(e.last.rpe):''}${sugNote}`:'Še brez prejšnjega vnosa.'}</div>${!state.focus?p50LineV42(e)+exerciseNoteV41(e):''}${prescription}${allDone?`<p class="cg-small cg-success">✓ Vseh ${e.target} serij je zabeleženih.</p>`:''}${setTable(e)}${pending&&!e.p50&&window.WTReleasePatchV13?.plateEnabled(e.key)?'<div class="cg-plates" aria-live="polite"></div>':''}<div class="cg-rest-tools">${button('rest-settings',icon('timer')+' Počitek '+clock(e.rest))}${button('rest-start',icon('play'),'cg-icon','aria-label="Začni počitek"')}</div>${button('exercise-menu','Možnosti vaje','cg-link','aria-haspopup="dialog"')}</div>`;
   }
@@ -446,11 +455,13 @@ if(typeof document!=='undefined'&&document.documentElement.dataset.ui==='compact
     // current set, so the rest appears only when it matters: warm-ups before the first set, the test-set rule on the test set,
     // and the prescription inside the warning when the workout no longer follows it (checked in the background).
     const lift=pl.lift,plates=getGym().plates,cur=e.pending&&!e.pending.complete?e.pending.setIndex:-1;
-    const warm=!e.done&&cur<=0&&pl.sets[0]?p50WarmupsV45(lift,pl.sets[0].kg,plates):[],warmText=warm.map(w=>lift.loadMode==='bodyweight'&&!w.kg?`brez×${w.reps}`:lift.loadMode==='barbell'&&w.kg===lift.barWeight?`drog×${w.reps}`:`${fmt(w.kg)}×${w.reps}`).join(' · ');
-    const presc=pl.sets.map(st=>`${fmt(st.kg)}×${esc(st.reps||st.repsText)}${st.type==='test'?' T':st.type==='negative'?' N':''}`).join(' · '),n=pl.sets.length,word=k=>k===1?'serija':k===2?'seriji':k<5?'serije':'serij';
-    const dev=p50DeviationV47(pl.sets,e.rows,getExtraSets(e.key)),devText=[dev.extra?`${e.target} ${word(e.target)} namesto ${n}`:'',dev.changed.length?`ročno spremenjeno: serija ${dev.changed.map(i=>i+1).join(', ')}`:''].filter(Boolean).join(' · ');
+    const warm=!e.done&&cur<=0&&pl.sets[0]?.kg!==''&&pl.sets[0]?p50WarmupsV45(lift,pl.sets[0].kg,plates):[],warmText=warm.map(w=>lift.loadMode==='bodyweight'&&!w.kg?`brez×${w.reps}`:lift.loadMode==='barbell'&&w.kg===lift.barWeight?`drog×${w.reps}`:`${fmt(w.kg)}×${w.reps}`).join(' · ');
+    const presc=pl.sets.map(st=>`${st.kg===''?'—':fmt(st.kg)}×${esc(pl.base?st.repsText:st.reps||st.repsText)}${st.type==='test'?' T':st.type==='negative'?' N':''}`).join(' · '),n=pl.sets.length,word=k=>k===1?'serija':k===2?'seriji':k<5?'serije':'serij';
+    const dev=p50DeviationV47(pl.sets,e.finished?[]:e.rows,e.finished?0:getExtraSets(e.key)),devText=[dev.extra?`${e.target} ${word(e.target)} namesto ${n}`:'',dev.changed.length?`ročno spremenjeno: serija ${dev.changed.map(i=>i+1).join(', ')}`:''].filter(Boolean).join(' · ');
     const testNow=pl.program.kind==='plus50'&&cur>=0&&pl.sets[cur]?.type==='test';
-    return `<p class="cg-p50-line"><b>${esc(pl.program.name.split(' · ')[0])}</b> · ${esc(pl.workout.name)} (${pl.index+1}/${pl.total}) · ${pl.program.basis==='trainingMax'?'TM':'1RM'} ${fmt(pl.basis)} kg</p>${dev.any?`<div class="cg-p50-dev"><p>Ne po programu: ${devText}.</p><p class="cg-p50-presc">Predpis: ${n} ${word(n)} · ${presc}</p>${button('p50-reset','Nazaj na program','cg-link',`data-key="${esc(e.key)}"`)}</div>`:''}${warmText?`<p class="cg-p50-load">Ogrevanje: <span>${esc(warmText)}</span></p>`:''}${testNow?`<p class="cg-p50-test">Test serija: vpiši dosežene ponovitve. 7+ → +${two} kg · 5–6 → +${inc} · 2–4 → enako · 0–1 → −${inc}</p>`:''}`;
+    const cycle=pl.program.id==='w531'?' · cikel '+(blockForV21(lift).cycles+1)+'/3':'';
+    const line=pl.base?blockCardV21(pl):`<p class="cg-p50-line"><b>${esc(pl.program.name.split(' · ')[0])}${cycle}</b> · ${esc(pl.workout.name)} (${pl.index+1}/${pl.total}) · ${pl.program.basis==='trainingMax'?'TM':'1RM'} ${fmt(pl.basis)} kg</p>`;
+    return `${line}${dev.any?`<div class="cg-p50-dev"><p>Ne po programu: ${devText}.</p><p class="cg-p50-presc">Predpis: ${n} ${word(n)} · ${presc}</p>${button('p50-reset','Nazaj na program','cg-link',`data-key="${esc(e.key)}"`)}</div>`:''}${warmText?`<p class="cg-p50-load">Ogrevanje: <span>${esc(warmText)}</span></p>`:''}${testNow?`<p class="cg-p50-test">Test serija: vpiši dosežene ponovitve. 7+ → +${two} kg · 5–6 → +${inc} · 2–4 → enako · 0–1 → −${inc}</p>`:''}`;
   }
   function exerciseNoteV41(e){
     const note=String(e?.item?.note||'').trim();return note?`<p class="cg-ex-note"><b>Opomba:</b> ${esc(note)}</p>`:'';
@@ -500,7 +511,7 @@ if(typeof document!=='undefined'&&document.documentElement.dataset.ui==='compact
   }
   function wtList(){
     return `<div class="wt-list">${workoutCache.map((e,i)=>{
-      const previous=e.last?`Zadnjič ${fmt(e.last.kg)} × ${esc(e.last.reps)}`:`${e.target} × ${esc(e.item.targetReps||PROG.weeks[cw].reps||'—')} · ${clock(e.rest)}`;
+      const previous=e.p50?.base?`Baza · ${e.p50.index+1}/${e.p50.total}`:e.last?`Zadnjič ${fmt(e.last.kg)} × ${esc(e.last.reps)}`:`${e.target} × ${esc(e.item.targetReps||PROG.weeks[cw].reps||'—')} · ${clock(e.rest)}`;
       return `<button type="button" class="wt-choice" data-ex="${e.key}" aria-pressed="${e.key===state.active}">${wtThumb(e,i)}<span><strong>${esc(e.name)}</strong><small>${previous}</small></span>${progressRing(e)}</button>`;
     }).join('')}</div>`;
   }
@@ -539,7 +550,7 @@ if(typeof document!=='undefined'&&document.documentElement.dataset.ui==='compact
     const done=status==='done'&&!navigationLocked()?`<div class="wt-next">${glyph('CircleCheck')}Trening opravljen${next?button('quick-next','Naprej · '+esc(next.name)+glyph('ChevronRight'),'cg-link',`data-index="${next.dayIndex}"`):button('wt-pick','Izberi teden','cg-link')}</div>`:'';
     if(!active)return hero+bar+removedNote()+empty;
     const goal=active.item.targetReps||PROG.weeks[cw].reps,effort=PROG.weeks[cw].rpe;
-    const plan=active.p50?'Program +50':active.item.progMode==='531'?'5/3/1':goal?esc(goal)+' pon.':active.target+' ×';
+    const plan=active.p50?.base?'70–80 % 1RM':active.p50?esc(active.p50.program.name.split(' · ')[0]):active.item.progMode==='531'?'5/3/1':goal?esc(goal)+' pon.':active.target+' ×';
     const meta=`<div class="wt-meta"><span>${glyph('Target')}${plan}</span>${effort&&!active.p50?`<span>${glyph('Gauge')}${esc(effort)}</span>`:''}${button('rest-settings',glyph('Timer')+clock(active.rest)+' počitka','wt-rest')}${tool('rest-start','Play','Začni počitek')}</div>`;
     return hero+done+bar+`<div class="wt-layout">
       <aside class="wt-card wt-sidebar"><div class="wt-between"><h2>Vaje <small>${workoutCache.length}</small></h2>${tool('workout-add','Plus','Dodaj vajo')}</div>${wtList()}</aside>
@@ -611,7 +622,7 @@ if(typeof document!=='undefined'&&document.documentElement.dataset.ui==='compact
       countsThisWeek=(e,i)=>exerciseInProgramV36(e,cyc,cw)&&!hiddenThisWeek[sdk(cyc,cw,state.day,i)],
       activeEx=list.filter(countsThisWeek),setsOf=(e,i)=>exerciseTargetSetsV19(e,PROG.weeks[cw],sdk(cyc,cw,state.day,i)),
       totalSets=list.reduce((n,e,i)=>n+(countsThisWeek(e,i)?setsOf(e,i):0),0);
-    const title=`<div class="cg-title-row"><div><h1 class="cg-program-title">Program</h1><p class="cg-sub">${activeCount} ${activeDayWordV29(activeCount)} · Cut/Bulk ne spremeni vaj</p></div></div>`;
+    const title=`<div class="cg-title-row wt-program-top"><div><h1 class="cg-program-title">Program</h1><p class="cg-sub">${activeCount} ${activeDayWordV29(activeCount)} · Cut/Bulk ne spremeni vaj</p></div>${button('program50','Baza','wt-base-link','aria-label="Baza in programi dvigov"')}</div>`;
     const weeks=`<div class="cg-weeksel" role="group" aria-label="Teden za prikaz vaj">${PROG.weeks.map((_,w)=>`<button type="button" data-quick-week="${w}" class="${w===cw?'selected':''}" aria-pressed="${w===cw}" ${locked?'disabled':''}>T${w+1}</button>`).join('')}</div>`;
     const chips=`<div class="cg-pdays" aria-label="Dnevi programa">${days.map((d,i)=>{
       if(d.deleted)return '';
@@ -623,8 +634,8 @@ if(typeof document!=='undefined'&&document.documentElement.dataset.ui==='compact
     const label=`<div class="cg-section-label"><span>Vaje · vrstni red</span><span>stikalo = aktivna</span></div>`;
     const rows=list.map((e,i)=>{
       const off=!!e.programDisabled,notYet=!off&&!exerciseFromReachedV38(e,cyc,cw),expired=!off&&exerciseUntilPassedV38(e,cyc,cw),once=!off&&exerciseOnlyOneWeekV38(e),removed=!off&&!!hiddenThisWeek[sdk(cyc,cw,state.day,i)],n=setsOf(e,i),when=once?(notYet||expired?` · samo v ciklu ${e.from.c}, tednu ${Number(e.from.w)+1}`:' · samo ta teden'):notYet?` · velja od cikla ${e.from.c}, tedna ${Number(e.from.w)+1}`:expired?` · veljala do cikla ${e.until.c}, tedna ${Number(e.until.w)+1}`:'',sub=`${n} ${n===1?'serija':n===2?'seriji':n<5?'serije':'serij'}${e.targetReps&&!e.p50?' × '+esc(e.targetReps):''} · počitek ${clock(restForEx(e.id,e.n,e.r||90))}${off?' · neaktivna':''}${when}${removed?` · odstranjena v tednu ${cw+1}`:''}`;
-      const pl=e.p50?p50PlanV42(e):null,p50sub=pl?` · ${pl.program.name.split(' · ')[0]} ${pl.workout.name} (${pl.index+1}/${pl.total})`:'';
-      return `<div class="cg-prow${off||notYet||expired?' off':''}"><span class="cg-order">${i+1}</span>${button('program-edit',`<strong>${esc(e.n)}${e.progMode==='531'?'<span class="cg-tag531">5/3/1</span>':''}${pl?'<span class="cg-tag531 cg-tagp50">+50</span>':''}</strong><small>${sub}${esc(p50sub)}</small>`,'cg-prow-main',`data-index="${i}" aria-label="Uredi ${esc(e.n)}"`)}${button('program-up',icon('up'),'cg-icon',`data-index="${i}" aria-label="Premakni ${esc(e.n)} navzgor" ${i===0?'disabled':''}`)}${button('program-down',icon('down'),'cg-icon',`data-index="${i}" aria-label="Premakni ${esc(e.n)} navzdol" ${i===list.length-1?'disabled':''}`)}<button type="button" class="cg-switch" role="switch" aria-checked="${!off}" data-act="program-toggle" data-index="${i}" aria-label="${off?'Vključi':'Izključi'} vajo ${esc(e.n)}"><span class="cg-switch-knob"></span></button></div>${removed?`<div class="cg-unhide-row">${button('program-unhide','Vrni v teden '+(cw+1),'cg-link',`data-index="${i}"`)}</div>`:''}`;
+      const pl=e.p50?p50PlanV42(e):null,p50sub=pl?` · ${pl.program.name.split(' · ')[0]} ${pl.program.id==='w531'&&!pl.base?blockCaptionV21(pl.lift)+' · ':''}${pl.workout.name} (${pl.index+1}/${pl.total})`:'';
+      return `<div class="cg-prow${off||notYet||expired?' off':''}"><span class="cg-order">${i+1}</span>${button('program-edit',`<strong>${esc(e.n)}${!pl&&e.progMode==='531'?'<span class="cg-tag531">5/3/1</span>':''}${pl?'<span class="cg-tag531 cg-tagp50">'+(pl.base?'Baza':pl.program.id==='w531'?'5/3/1':'+50')+'</span>':''}</strong><small>${sub}${esc(p50sub)}</small>`,'cg-prow-main',`data-index="${i}" aria-label="Uredi ${esc(e.n)}"`)}${button('program-up',icon('up'),'cg-icon',`data-index="${i}" aria-label="Premakni ${esc(e.n)} navzgor" ${i===0?'disabled':''}`)}${button('program-down',icon('down'),'cg-icon',`data-index="${i}" aria-label="Premakni ${esc(e.n)} navzdol" ${i===list.length-1?'disabled':''}`)}<button type="button" class="cg-switch" role="switch" aria-checked="${!off}" data-act="program-toggle" data-index="${i}" aria-label="${off?'Vključi':'Izključi'} vajo ${esc(e.n)}"><span class="cg-switch-knob"></span></button></div>${removed?`<div class="cg-unhide-row">${button('program-unhide','Vrni v teden '+(cw+1),'cg-link',`data-index="${i}"`)}</div>`:''}`;
     }).join('');
     const inactiveCount=days.filter(d=>!d.deleted&&d.active===false).length;
     const inactive=days.map((d,i)=>!d.deleted&&d.active===false?`<div class="cg-setrow"><span class="cg-setvalue">${button('inactive-day',esc(d.name),'cg-link',`data-index="${i}"`)}<small class="cg-small">dan ${i+1}</small></span></div>`:'').join('');
@@ -654,6 +665,9 @@ if(typeof document!=='undefined'&&document.documentElement.dataset.ui==='compact
       const stats=sessionStatsV19(session),weekNum=session.weekIdx!=null?Number(session.weekIdx)+1:session.weekNum,cycleNote=session.cycle!=null&&weekNum!=null?` · cikel ${esc(session.cycle)}, teden ${esc(weekNum)}`:'',
         weekday=new Date(session.date+'T12:00').toLocaleDateString('sl-SI',{weekday:'long',day:'numeric',month:'long'});
       detail=`<div class="cg-history-summary"><h2 style="color:${compactDayColorV26(session.dayName)}">${esc(session.dayName)}</h2><p class="cg-sub">${esc(weekday)} · ${esc(session.startTime||'')} · ${fmt(session.durationMin||0)} min · ${setLabel(stats.setCount)}${cycleNote}</p>${button('history-meta','Uredi datum in trening','cg-quiet')}${button('history-delete','Izbriši trening','cg-quiet cg-danger-btn')}</div><label class="cg-field-label">Vaja<select data-history-exercise><option value="">Vse vaje</option>${session.exercises.map((e,i)=>`<option value="${i}" ${state.exercise===String(i)?'selected':''}>${esc(e.name)}</option>`).join('')}</select></label>`;
+      if(session.programChanges?.length&&Array.isArray(session.programChanges)){
+        detail+='<div class="wt-block-edit">'+session.programChanges.map(c=>`<p><b>${esc(c.name)}</b> · ${esc(c.from)}<br>${esc(c.label)}${c.skipped?'':' → '+esc(c.to)}</p>`).join('')+'</div>';
+      }
       detail+=session.exercises.map((ex,ei)=>{
         if(state.exercise!==''&&Number(state.exercise)!==ei)return '';
         const rows=(ex.sets||[]).map((s,ri)=>({s,ri})).filter(({s})=>s.done&&(!state.flagged||Number(s.kg)>250||Number(s.reps)>12));if(!rows.length&&state.flagged)return '';
@@ -887,7 +901,6 @@ if(typeof document!=='undefined'&&document.documentElement.dataset.ui==='compact
       if(!saveDayLists(all))throw Error('Opomba ni shranjena.');showDay(cd);notify(note?'Opomba shranjena.':'Opomba izbrisana.');
     });
   }
-  function applyP50AfterSessionV42(rec){try{const r=p50ApplySessionV42(rec);if(r.state&&r.changes.some(c=>!c.skipped))p50SaveV42(r.state);const m=p50SkipMapV45(),keys=(rec.exercises||[]).map(x=>x.key).filter(k=>m[k]);if(keys.length){keys.forEach(k=>delete m[k]);commitStorageBatch([[P50_SKIP_KEY,JSON.stringify(m)]]);}return r.changes;}catch(e){notify('Program +50 ni posodobljen: '+e.message,true);return [];}}
   function workoutSummaryV41(record,p50Changes=[]){
     const d=workoutSummaryDataV41(record,getSessions()),kg=n=>`${fmt(n)} kg`,sign=n=>n>0?'+'+fmt(n):n<0?'−'+fmt(Math.abs(n)):'±0';
     const serij=n=>n===1?'serija':n===2?'seriji':n===3||n===4?'serije':'serij';
@@ -899,12 +912,127 @@ if(typeof document!=='undefined'&&document.documentElement.dataset.ui==='compact
   }
   function linkedP50CountV42(st){const ids=new Set();Object.values(getDayLists()||{}).forEach(rows=>(rows||[]).forEach(it=>{if(it&&it.p50&&st.lifts[it.p50.lift])ids.add(it.p50.lift);}));return ids.size;}
   function p50LinksV42(liftId){const out=[],meta=getProgramMetaV6(),cyc=getCyc().num;Object.entries(getDayLists()||{}).forEach(([di,rows])=>(rows||[]).forEach(it=>{if(it&&it.p50&&it.p50.lift===liftId&&!meta.days[di]?.deleted)out.push(`${meta.days[di]?.name||'Dan '+(Number(di)+1)} · ${dispNameForItem(it,cyc,cw)}`);}));return out;}
+  function blockCaptionV21(lift){
+    const b=blockForV21(lift);
+    if(!b)return '';
+    if(b.done!==null)return (lift.programId==='w531'?'4. cikel · ':'')+'baza '+(b.done+1)+'/'+(b.weeks*b.perWeek);
+    return lift.programId==='w531'?'cikel '+(b.cycles+1)+'/3':'';
+  }
+  function blockCardV21(pl){
+    const b=pl.base,kg=pl.sets[0].kg;
+    const kgLabel=kg===''?'Preveri opremo':fmt(kg)+' kg';
+    const name=pl.lift.programId==='w531'?'5/3/1 · 4. cikel':'+50 lbs';
+    const warn=kg===''?'Za 70–80 % ni ustrezne teže. Preveri 1RM in plošče.':'Pusti 2–3 ponovitve v rezervi. Po potrebi znižaj težo.';
+    return `<section class="wt-base">
+      <div><strong>${name} · Baza</strong><span>Vadba ${pl.index+1}/${pl.total}</span></div>
+      <div class="wt-base-track" aria-hidden="true">${pl.total>16?`<i class="wt-block-bar" style="--pct:${100*pl.index/pl.total}%"></i>`:Array.from({length:pl.total},(_,i)=>`<i class="${i===pl.index?'now':i<pl.index?'done':''}"></i>`).join('')}</div>
+      <div><b>${kgLabel} · 4 × ${b.range}</b><span>${fmt(b.pct)} % od ${fmt(pl.basis)} kg</span></div>
+      <p>${b.week}. teden od ${b.weeks} · ${warn}</p>
+    </section>`;
+  }
+  function blockGuideV21(){
+    return `<details class="wt-guide"><summary>Kako deluje baza?</summary>
+      <p><b>+50 lbs</b> · Po 14. treningu privzeto sledijo 4 tedni po 4 × 8–10. Nato se znova začne trening 1.</p>
+      <p><b>5/3/1</b> · Po treh štiritedenskih ciklih je četrti cikel privzeto dvotedenska baza s 4 × 6–8. Nato se začne prvi cikel z zadnjim TM.</p>
+      <p>Trajanje in pogostost lahko prilagodiš pri vsakem dvigu ali bazo izklopiš. Štejejo končane vadbe istega dviga. Dve vadbi na teden pomenita osem vadb v štirih tednih. Med bazo se maksimuma ne spreminjata.</p>
+      <p>Cilj je 70–80 % vpisanega 1RM. Po težkem bloku začni na spodnji meji in ohrani 2–3 ponovitve v rezervi. Če si še utrujen, najprej zmanjšaj obseg.</p>
+    </details>`;
+  }
+  function blockFieldsV21(lift,programId,sel){
+    const spec=baseSpecV21(programId);
+    if(!spec)return '';
+    const b=normalizeBlockV21(programId,programId===lift.programId?lift.block:null);
+    const is531=programId==='w531',count=b.weeks*b.perWeek;
+
+    const options=is531?[[0,'1. cikel'],[1,'2. cikel'],[2,'3. cikel'],['base','4. cikel · baza']]:[[0,'14 treningov'],['base','Baza po 14. treningu']];
+    return `<div class="wt-block-edit">
+      <label class="wt-base-toggle"><span><strong>Baza</strong><small>${is531?'Po treh ciklih 5/3/1':'Po 14. treningu +50'}</small></span><input type="checkbox" role="switch" aria-label="Baza" name="blockEnabled" ${b.enabled?'checked':''}></label>
+      <p data-off-hint hidden>Po zaključku takoj sledi nov običajni cikel.</p>
+      <div data-base-options>
+        <div class="cg-two-fields">
+          <label>Tedni baze<input type="number" inputmode="numeric" name="blockWeeks" min="1" max="52" step="1" required value="${b.weeks}"></label>
+          <label>Vadbe na teden${sel('blockFreq',[1,2,3,4].map(n=>[n,n+' ×']),b.perWeek)}</label>
+        </div>
+        <p data-base-hint aria-live="polite"></p>
+        <label>Breme za 4 × ${spec.low}–${spec.high}${sel('blockPct',[['','Po tednih'],...[70,72.5,75,77.5,80].map(n=>[n,fmt(n)+' % 1RM'])],b.override??'')}</label>
+        <p data-base-targets></p>
+      </div>
+      <label>Faza${sel('blockPhase',options,b.done===null?b.cycles:'base')}</label>
+      <label data-base-position>Naslednja vadba baze${sel('blockNext',Array.from({length:count},(_,i)=>[i,(i+1)+' / '+count]),b.done??0)}</label>
+
+    </div>`;
+  }
+  function bindBlockEditorV21(lift,programs,sel){
+    const form=dialog.querySelector('form'),fields=form.elements;
+    const sync=()=>{
+      const hint=form.querySelector('[data-base-hint]'),next=fields.namedItem('next');
+      if(!hint){next.closest('label').hidden=false;return;}
+      const enabled=fields.namedItem('blockEnabled').checked,phase=fields.namedItem('blockPhase');
+      const option=phase.querySelector('[value="base"]');
+      option.disabled=option.hidden=!enabled;
+      if(!enabled&&phase.value==='base')phase.value='0';
+      phase.closest('label').hidden=!enabled&&fields.namedItem('program').value!=='w531';
+      const base=enabled&&phase.value==='base';
+      next.closest('label').hidden=base;
+      form.querySelector('[data-base-options]').hidden=!enabled;
+      form.querySelector('[data-off-hint]').hidden=enabled;
+      form.querySelector('[data-base-position]').hidden=!base;
+      const duration=fields.namedItem('blockWeeks'),weeks=Number(duration.value);
+      duration.required=enabled;
+      if(!enabled&&!duration.validity.valid)duration.value=duration.defaultValue;
+      if(!enabled||!Number.isInteger(weeks)||weeks<1||weeks>52){
+        hint.textContent='Izberi od 1 do 52 tednov.';return;
+      }
+      const freq=Number(fields.namedItem('blockFreq').value),count=freq*weeks;
+      const position=fields.namedItem('blockNext'),pct=fields.namedItem('blockPct').value;
+      if(position.dataset.freq!==String(freq)||position.options.length!==count){
+        const index=Math.min(count-1,Number(position.value));
+        position.replaceChildren(...Array.from({length:count},(_,i)=>new Option((i+1)+' / '+count+' · '+(1+Math.floor(i/freq))+'. teden',String(i))));
+        position.value=String(index);position.dataset.freq=String(freq);
+      }
+      const spec=baseSpecV21(fields.namedItem('program').value);
+      const schedule=spec.pct.slice(0,weeks).map(fmt).join(' → ')+(weeks>spec.pct.length?' → … 75':'');
+      const word={1:'vadba',2:'vadbi',3:'vadbe',4:'vadbe'}[count%100]||'vadb';
+      hint.textContent=weeks+' × '+freq+' = '+count+' '+word+' baze';
+      form.querySelector('[data-base-targets]').textContent=(pct?fmt(pct):schedule)+' % 1RM';
+    };
+    fields.namedItem('program').addEventListener('change',ev=>{
+      const program=programs[ev.target.value];
+      const next=fields.namedItem('next');
+      next.replaceChildren(...program.workouts.map(w=>new Option(w.name,w.id)));
+      if(lift.programId===program.id)next.value=lift.nextWorkoutId;
+      form.querySelector('[data-base-fields]').innerHTML=blockFieldsV21(lift,program.id,sel);
+      sync();
+    });
+    form.addEventListener('change',sync);
+    form.addEventListener('input',ev=>{if(ev.target.name==='blockWeeks')sync();});sync();
+  }
+  function saveBlockEditorV21(x,program,data){
+    x.programId=program.id;
+    x.nextWorkoutId=program.workouts.find(w=>w.id===data.get('next'))?.id||program.workouts[0].id;
+    const spec=baseSpecV21(x.programId);
+    if(!spec){delete x.block;return;}
+    const enabled=data.has('blockEnabled');
+    const weeks=Number(data.get('blockWeeks'))||spec.weeks;
+    const stage=data.get('blockPhase');
+    const perWeek=Number(data.get('blockFreq'))||spec.perWeek;
+    const done=stage==='base'?Number(data.get('blockNext')):null;
+    const cycles=stage==='base'?3:Number(stage);
+    x.block=normalizeBlockV21(x.programId,{enabled,weeks,perWeek,cycles,done,override:Number(data.get('blockPct'))});
+    if(done!==null)x.nextWorkoutId=program.workouts[0].id;
+    if(enabled&&!(x.oneRm>0))throw Error('Za izračun baze vpiši svoj 1RM.');
+    if(x.programId==='w531'&&!(x.trainingMax>0))throw Error('Vpiši tudi trening maksimum (TM).');
+  }
+
   function program50View(){
     const st=p50GetV42();
-    const intro='<p class="cg-small">Vsaka vaja ima svoj 1RM, program in naslednji trening. Povezana vaja v treningu dobi serije, teže in ponovitve iz programa; ko zaključiš trening, gre program naprej, test serija pa popravi 1RM.</p>';
-    if(!st)return subHeader('Program +50','Prenos iz aplikacije Program +50.')+intro+'<div class="cg-card"><p class="cg-small">V aplikaciji Program +50 odpri Več → Podatki → <b>Kopiraj JSON</b> → <b>Kopiraj vse</b>, nato tukaj tapni »Prilepi kopijo« in prilepi besedilo.</p>'+button('p50-paste','Prilepi kopijo Program +50','cg-action cg-full')+button('p50-import','Izberi datoteko .json','cg-quiet cg-full')+'</div>';
-    const rows=st.order.map(id=>{const l=st.lifts[id],{program,workout,index,total}=p50WorkoutV42(l,st),links=p50LinksV42(id);return srow('p50-lift',l.name,`${program.name.split(' · ')[0]} · ${workout.name} (${index+1}/${total}) · ${program.basis==='trainingMax'?'TM '+fmt(l.trainingMax):'1RM '+fmt(l.oneRm)} kg · ${links.length?links.join(', '):'ni povezana s treningom'}`,'',`data-lift="${esc(id)}"`);}).join('');
-    return subHeader('Program +50','Programi za posamezne vaje.')+intro+`<div class="cg-section-label"><span>Vaje</span><span>tapni za urejanje</span></div><div class="cg-card">${rows}</div>`+'<p class="cg-footnote">Vajo povežeš tudi v Program → uredi vajo → Program +50. Isti dvig je lahko na več dnevih; program gre naprej ob vsakem treningu, kjer ga narediš.</p>'+`<div class="cg-two-fields">${button('p50-paste','Prilepi znova (zamenja)','cg-quiet')}${button('p50-import','Datoteka .json (zamenja)','cg-quiet')}</div>`;
+    const intro='<p class="cg-small">Za vsak dvig posebej izberi program, 1RM in pogostost vadbe. Napredek se zabeleži, ko zaključiš trening.</p>'+blockGuideV21();
+    if(!st)return subHeader('Program +50','+50 lbs in 5/3/1 z bazo')+intro+'<p class="cg-small">Odpri Program, izberi vajo in v polju Program +50 dodaj nov dvig z 1RM.</p>'+button('program','Odpri program','cg-action cg-full')+'<div class="cg-card"><p class="cg-small">V aplikaciji Program +50 odpri Več → Podatki → <b>Kopiraj JSON</b> → <b>Kopiraj vse</b>, nato tukaj tapni »Prilepi kopijo« in prilepi besedilo.</p>'+button('p50-paste','Prilepi kopijo Program +50','cg-action cg-full')+button('p50-import','Izberi datoteko .json','cg-quiet cg-full')+'</div>';
+    const rows=st.order.map(id=>{const l=st.lifts[id],{program,workout,index,total,base}=p50WorkoutV42(l,st),links=p50LinksV42(id),b=blockForV21(l);
+      const cycle=program.id==='w531'&&!base?' · '+blockCaptionV21(l):'';
+      const info=b&&!base?(b.enabled?' · Baza '+b.weeks+' × '+b.perWeek:' · Baza izklopljena'):'';
+      return srow('p50-lift',l.name,`${program.name.split(' · ')[0]}${cycle} · ${workout.name} (${index+1}/${total})${info} · ${links.length?links.join(', '):'ni povezana s treningom'}`,'',`data-lift="${esc(id)}"`);}).join('');
+    return subHeader('Program +50','Programi za posamezne vaje.')+intro+`<div class="cg-section-label"><span>Vaje</span><span>tapni za urejanje</span></div><div class="cg-card">${rows}</div>`+'<p class="cg-footnote">Vajo povežeš tudi v Program → uredi vajo → Program +50. Isti dvig lahko povežeš z več dnevi. V bazi za napredek opravi štiri delovne serije.</p>'+`<div class="cg-two-fields">${button('p50-paste','Prilepi znova (zamenja)','cg-quiet')}${button('p50-import','Datoteka .json (zamenja)','cg-quiet')}</div>`;
   }
   function p50AutoMatchV42(name,options){
     const norm=s=>compactNameV26(String(s)).replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();
@@ -955,16 +1083,18 @@ if(typeof document!=='undefined'&&document.documentElement.dataset.ui==='compact
     const cur=p50WorkoutV42(l,st),progs=Object.values(st.programs),hist=(st.history||[]).filter(h=>h.liftId===id).slice(-6).reverse(),canUndo=(st.log||[]).some(e=>e.liftId===id);
     const sel=(name,items,val)=>`<select name="${name}">${items.map(([v,t])=>`<option value="${esc(v)}" ${String(val)===String(v)?'selected':''}>${esc(t)}</option>`).join('')}</select>`;
     const histHtml=hist.length?`<div class="cg-section-label"><span>Zadnji treningi</span></div>${hist.map(h=>`<p class="cg-p50-hist"><b>${esc(new Date(h.at).toLocaleDateString('sl-SI'))}</b> ${esc(h.workoutName)} · ${h.sets.map(z=>fmt(z.kg)+'×'+z.reps).join(', ')}${h.outcome?` <small>${esc(h.outcome)}</small>`:''}</p>`).join('')}`:'';
-    sheet(l.name,`<div class="cg-two-fields"><label>1RM (kg)<input name="oneRm" type="number" min="0" max="2000" step="0.5" value="${l.oneRm}" required></label><label>Training max (kg)<input name="tm" type="number" min="0" max="2000" step="0.5" value="${l.trainingMax}" required></label></div><label>Program${sel('program',progs.map(p=>[p.id,p.name]),l.programId)}</label><label>Naslednji trening${sel('next',cur.program.workouts.map((w,i)=>[w.id,`${i+1}. ${w.name}`]),l.nextWorkoutId)}</label><div class="cg-two-fields"><label>Korak napredka (kg)<input name="inc" type="number" min="0.25" max="50" step="0.25" value="${l.increment}" required></label><label>Teža droga (kg)<input name="bar" type="number" min="0" max="100" step="0.5" value="${l.barWeight}"></label></div><div class="cg-two-fields"><label>Vrsta${sel('load',[['barbell','Drog'],['bodyweight','Lastna teža + pas'],['machine','Naprava']],l.loadMode)}</label><label>Del telesa${sel('cat',[['upper','Zgornji'],['lower','Spodnji']],l.category)}</label></div><p class="cg-footnote">Povezana s treningi: ${esc(p50LinksV42(id).join(', ')||'ni povezana')}. Če zamenjaš program, začne s prvim treningom.</p>${p50LinkSelectV44(id)}${histHtml}<div class="cg-two-fields cg-exercise-actions">${button('p50-undo','Razveljavi zadnji napredek','cg-quiet',`data-lift="${esc(id)}" ${canUndo?'':'disabled'}`)}${button('p50-remove','Odstrani iz Program +50','cg-quiet cg-danger-btn',`data-lift="${esc(id)}"`)}</div>`,data=>{
+    sheet(l.name,`<div class="cg-two-fields"><label>1RM (kg)<input name="oneRm" type="number" min="0" max="2000" step="0.5" value="${l.oneRm}" required></label><label>Training max (kg)<input name="tm" type="number" min="0" max="2000" step="0.5" value="${l.trainingMax}" required></label></div><label>Program${sel('program',progs.map(p=>[p.id,p.name]),l.programId)}</label><div data-base-fields>${blockFieldsV21(l,l.programId,sel)}</div><label>Naslednji trening${sel('next',cur.program.workouts.map((w,i)=>[w.id,`${i+1}. ${w.name}`]),l.nextWorkoutId)}</label><div class="cg-two-fields"><label>Korak napredka (kg)<input name="inc" type="number" min="0.25" max="50" step="0.25" value="${l.increment}" required></label><label>Teža droga (kg)<input name="bar" type="number" min="0" max="100" step="0.5" value="${l.barWeight}"></label></div><div class="cg-two-fields"><label>Vrsta${sel('load',[['barbell','Drog'],['bodyweight','Lastna teža + pas'],['machine','Naprava']],l.loadMode)}</label><label>Del telesa${sel('cat',[['upper','Zgornji'],['lower','Spodnji']],l.category)}</label></div><p class="cg-footnote">Povezana s treningi: ${esc(p50LinksV42(id).join(', ')||'ni povezana')}. Nastavitve veljajo za vse povezane dni.</p>${p50LinkSelectV44(id)}${histHtml}<div class="cg-two-fields cg-exercise-actions">${button('p50-undo','Razveljavi zadnji napredek','cg-quiet',`data-lift="${esc(id)}" ${canUndo?'':'disabled'}`)}${button('p50-remove','Odstrani iz Program +50','cg-quiet cg-danger-btn',`data-lift="${esc(id)}"`)}</div>`,data=>{
       const next=p50CloneV42(),x=next?.lifts[id];if(!x)throw Error('Vaje ni več v Program +50.');
       const num=(k,min,max)=>{const v=Number(data.get(k));if(!Number.isFinite(v)||v<min||v>max)throw Error('Preveri vrednost: '+k);return v;};
       const programId=next.programs[data.get('program')]?String(data.get('program')):x.programId,program=next.programs[programId];
       Object.assign(x,{oneRm:num('oneRm',0,2000),trainingMax:num('tm',0,2000),increment:num('inc',0.25,50),barWeight:num('bar',0,100),loadMode:['barbell','bodyweight','machine'].includes(data.get('load'))?data.get('load'):x.loadMode,category:data.get('cat')==='lower'?'lower':'upper'});
       if(x.loadMode!=='barbell')x.barWeight=0;
-      if(programId!==x.programId){x.programId=programId;x.nextWorkoutId=program.workouts[0].id;}else if(program.workouts.some(w=>w.id===data.get('next')))x.nextWorkoutId=String(data.get('next'));
+      saveBlockEditorV21(x,program,data);
+      if(navigationLocked()&&JSON.stringify(x)!==JSON.stringify(l))throw Error('Pred spremembo faze ali bremena zaključi trening.');
       const add=String(data.get('linkAdd')||'');if(add){const [di,itemId]=add.split(':');const all=getDayLists(),it=(all[di]||[]).find(r=>r&&r.id===itemId);if(it){if(navigationLocked()&&Number(di)===cd)throw Error('Med treningom poveži vajo tega dne v Treningu (gumb »Poveži«).');it.p50={lift:id};if(!saveDayLists(all))throw Error('Program ni shranjen.');}}
       p50SaveV42(next);showDay(cd);notify(add?'Program +50 shranjen in vaja povezana.':'Program +50 shranjen.');
     });
+    bindBlockEditorV21(l,st.programs,sel);
   }
   function p50LinkSelectV44(id){
     const st=p50GetV42(),meta=getProgramMetaV6(),cyc=getCyc().num,opts=[];
@@ -1020,24 +1150,26 @@ if(typeof document!=='undefined'&&document.documentElement.dataset.ui==='compact
   function afterProgram(){applyProgramStateV6();ensureDayLists();showDay(getProgramMetaV6().days[cd]?.active!==false?cd:activeDayIndicesV6()[0]);draft.clear();notify('Program shranjen. Zgodovina ostane ohranjena.');}
   function editProgram(index){
     guardProgram();const di=state.day,list=getDayLists()[di],item=list[index],expected=JSON.stringify(item),name=dispNameForItem(item,getCyc().num,cw);
-    sheet('Uredi vajo',`<label>Ime vaje<input name="name" value="${esc(name)}" maxlength="100" required></label><div class="cg-two-fields"><label>Serije (prazno = program)<input type="number" name="sets" min="1" max="12" value="${item.targetSets||''}"></label><label>Ponovitve<input name="reps" value="${esc(item.targetReps||'')}" placeholder="npr. 6–8" maxlength="30"></label></div><label class="cg-checkline"><input name="active" type="checkbox" ${!item.programDisabled?'checked':''}> Aktivna vaja</label>${p50EditorFieldsV42(item)}<div class="cg-two-fields cg-exercise-actions">${button('program-replace','Zamenjaj z drugo vajo','cg-quiet',`data-index="${index}"`)}${button('program-remove','Odstrani iz programa','cg-quiet cg-danger-btn',`data-index="${index}"`)}</div><details><summary>Napredne možnosti vaje</summary><label>Progresija<select name="mode">${[['auto','Pametno'],['linear','Linearno'],['double','Dvojna progresija'],['531','5/3/1'],['hold','Brez sprememb']].map(([v,t])=>`<option value="${v}" ${(item.progMode||'auto')===v?'selected':''}>${t}</option>`).join('')}</select></label><label>5/3/1 dvig<select name="lift">${['bench','squat','deadlift','ohp'].map(v=>`<option value="${v}" ${(item.lift531||infer531LiftV16(name))===v?'selected':''}>${v}</option>`).join('')}</select></label><label>Ciljni RPE<input name="targetRpe" type="number" min="5" max="10" step="0.5" value="${item.targetRpe||''}"></label><label>Počitek (sekunde)<input name="rest" type="number" min="5" max="900" value="${item.r||90}" required></label><label class="cg-checkline"><input name="main" type="checkbox" ${item.m?'checked':''}> Glavna vaja</label><label>Navodilo<textarea name="description" maxlength="1000">${esc(item.d||'')}</textarea></label></details>`,data=>{
+    sheet('Uredi vajo',`<label>Ime vaje<input name="name" value="${esc(name)}" maxlength="100" required></label><div class="cg-two-fields"><label>Serije (prazno = program)<input type="number" name="sets" min="1" max="12" value="${item.targetSets||''}"></label><label>Ponovitve<input name="reps" value="${esc(item.targetReps||'')}" placeholder="npr. 6–8" maxlength="30"></label></div><label class="cg-checkline"><input name="active" type="checkbox" ${!item.programDisabled?'checked':''}> Aktivna vaja</label>${p50EditorFieldsV42(item)}<div class="cg-two-fields cg-exercise-actions">${button('program-replace','Zamenjaj z drugo vajo','cg-quiet',`data-index="${index}"`)}${button('program-remove','Odstrani iz programa','cg-quiet cg-danger-btn',`data-index="${index}"`)}</div><details><summary>Napredne možnosti vaje</summary><label>Progresija<select name="mode">${[['auto','Pametno'],['linear','Linearno'],['double','Dvojna progresija'],['531','5/3/1 · ročni TM'],['hold','Brez sprememb']].map(([v,t])=>`<option value="${v}" ${(item.progMode||'auto')===v?'selected':''}>${t}</option>`).join('')}</select></label><label>5/3/1 dvig<select name="lift">${['bench','squat','deadlift','ohp'].map(v=>`<option value="${v}" ${(item.lift531||infer531LiftV16(name))===v?'selected':''}>${v}</option>`).join('')}</select></label><label>Ciljni RPE<input name="targetRpe" type="number" min="5" max="10" step="0.5" value="${item.targetRpe||''}"></label><label>Počitek (sekunde)<input name="rest" type="number" min="5" max="900" value="${item.r||90}" required></label><label class="cg-checkline"><input name="main" type="checkbox" ${item.m?'checked':''}> Glavna vaja</label><label>Navodilo<textarea name="description" maxlength="1000">${esc(item.d||'')}</textarea></label></details>`,data=>{
       guardProgram();const all=getDayLists(),it=all[di]?.[index];if(JSON.stringify(it)!==expected)throw Error('Program se je spremenil. Ponovno odpri vajo.');const n=plainImportedText(data.get('name'),100).trim();if(!n)throw Error('Vnesi ime.');if(n!==name){it.sw=(it.sw||[]).filter(s=>!(s.c===getCyc().num&&s.w===cw));it.sw.push({n,c:getCyc().num,w:cw});}
       Object.assign(it,{targetSets:data.get('sets')?Number(data.get('sets')):undefined,targetReps:plainImportedText(data.get('reps'),30),targetRpe:data.get('targetRpe')?Number(data.get('targetRpe')):undefined,programDisabled:!data.has('active'),progMode:data.get('mode'),r:Number(data.get('rest')),m:data.has('main'),d:plainImportedText(data.get('description'),1000)});if(it.progMode==='531')it.lift531=data.get('lift');else delete it.lift531;applyP50EditorV42(it,data,n);if(!saveDayLists(all))throw Error('Program ni shranjen.');afterProgram();
     });
   }
   function p50EditorFieldsV42(item){
     const st=p50GetV42(),cur=item.p50&&st?.lifts[item.p50.lift]?item.p50.lift:'';
-    const opts=['<option value="">Ni povezano</option>',...(st?st.order.map(id=>`<option value="${esc(id)}" ${cur===id?'selected':''}>${esc(st.lifts[id].name)}</option>`):[]),'<option value="__new">Nova vaja v Program +50</option>'].join('');
-    return `<div class="cg-two-fields"><label>Program +50<select name="p50">${opts}</select></label><label>1RM za novo (kg)<input name="p50rm" type="number" min="1" max="2000" step="0.5" placeholder="npr. 100"></label></div>`;
+    const opts=['<option value="">Ni povezano</option>',...(st?st.order.map(id=>`<option value="${esc(id)}" ${cur===id?'selected':''}>${esc(st.lifts[id].name)}</option>`):[]),'<option value="__new">Nov +50 lbs z bazo</option><option value="__new531">Nov 5/3/1 z bazo</option>'].join('');
+    return `<div class="cg-two-fields"><label>Program +50<select name="p50">${opts}</select></label><label>1RM za novo (kg)<input name="p50rm" type="number" min="1" max="2000" step="0.5" placeholder="npr. 100"></label></div><p class="cg-footnote">+50 lbs in 5/3/1 z bazo štejeta vadbe samodejno. Fazo in število vadb na teden nastaviš v Nastavitve → Program +50.</p>`;
   }
   function applyP50EditorV42(it,data,name){
     const v=String(data.get('p50')||'');
     if(!v){delete it.p50;return;}
-    if(v==='__new'){const rm=Number(data.get('p50rm'));if(!(rm>0&&rm<=2000))throw Error('Za novo vajo v Program +50 vpiši 1RM.');
+    if(v==='__new'||v==='__new531'){const rm=Number(data.get('p50rm'));if(!(rm>0&&rm<=2000))throw Error('Za novo vajo v Program +50 vpiši 1RM.');
       const st=p50CloneV42()||{version:1,importedAt:null,programs:p50BuiltinsV42(),lifts:{},order:[],history:[],log:[]};
       let id='wt_'+compactNameV26(name).replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40);while(st.lifts[id])id+='_';
       const lower=/squat|počep|pocep|deadlift|mrtvi|leg|noge/i.test(name);
-      st.lifts[id]={id,name,oneRm:rm,trainingMax:Math.round(rm*0.9/2.5)*2.5,loadMode:'barbell',barWeight:20,increment:lower?5:2.5,category:lower?'lower':'upper',programId:'plus50',nextWorkoutId:'p50_w1',maxLog:[{at:Date.now(),oneRm:rm,trainingMax:null,note:'Začetni max'}]};
+      const is531=v==='__new531',programId=is531?'w531':'plus50';
+      const priorTM=is531&&it.progMode==='531'?getCurrentTM(it.lift531||infer531LiftV16(name)):null;
+      st.lifts[id]={id,name,oneRm:rm,trainingMax:priorTM||Math.max(2.5,Math.round(rm*0.9/2.5)*2.5),loadMode:'barbell',barWeight:20,increment:lower?5:2.5,category:lower?'lower':'upper',programId,block:normalizeBlockV21(programId),nextWorkoutId:is531?'w531_1':'p50_w1',maxLog:[{at:Date.now(),oneRm:rm,trainingMax:null,note:'Začetni max'}]};
       st.order.push(id);p50SaveV42(st);it.p50={lift:id};return;}
     if(p50GetV42()?.lifts[v])it.p50={lift:v};
   }
@@ -1275,7 +1407,7 @@ if(typeof document!=='undefined'&&document.documentElement.dataset.ui==='compact
       else if(act==='recovery-resume'){closeSheet(false);resumeSessionV6();state.focus=true;state.active=localStorage.getItem('wt_active_ex')||'';}
       else if(act==='recovery-discard'){closeSheet(false);await discardSessionV6();if(window.v6RecoveryPending){showRecovery();return;}}
       else if(act==='prev'||act==='next'){const i=workoutCache.indexOf(e)+(act==='next'?1:-1);state.active=workoutCache[Math.max(0,Math.min(workoutCache.length-1,i))].key;setGymFocus(state.active,false);}
-      else if(act==='session-start'||act==='session-finish'){if(window.v6RecoveryPending){showRecovery();return;}const wasRunning=stRun;await toggleSess();if(wasRunning&&!stRun){const t=currentTimerV6();if(t)stopT(t.key);state.focus=false;state.openRow='';const rec=getSessions()[0];if(rec){const p50=applyP50AfterSessionV42(rec);render();workoutSummaryV41(rec,p50);return;}}if(!wasRunning&&stRun){const first=workoutCache.find(x=>x.key===state.active&&x.status!=='done')||workoutCache.find(x=>x.status!=='done')||workoutCache[0];state.openRow=first?.key||'';state.active=first?.key||state.active;}}
+      else if(act==='session-start'||act==='session-finish'){if(window.v6RecoveryPending){showRecovery();return;}const wasRunning=stRun;await toggleSess();if(wasRunning&&!stRun){const t=currentTimerV6();if(t)stopT(t.key);state.focus=false;state.openRow='';const rec=getSessions()[0];if(rec){const p50=rec.programChanges||[];render();workoutSummaryV41(rec,p50);return;}}if(!wasRunning&&stRun)workoutCache=currentRows();if(!wasRunning&&stRun){const first=workoutCache.find(x=>x.key===state.active&&x.status!=='done')||workoutCache.find(x=>x.status!=='done')||workoutCache[0];state.openRow=first?.key||'';state.active=first?.key||state.active;}}
       else if(act==='set-add-one'){savePlanAction(e,{type:'add',count:1,kg:'',reps:''});notify('Serija dodana. Teža se prenese iz prejšnje serije.');}
       else if(act==='set-remove-last'){savePlanAction(e,{type:'remove',index:e.target-1});notify('Zadnja serija odstranjena. Opravljene ostanejo.');}
       else if(act==='set-edit'){editRef({kind:'sets',key:e.key,ri:index},true);return;}
@@ -1292,7 +1424,7 @@ if(typeof document!=='undefined'&&document.documentElement.dataset.ui==='compact
       else if(act==='p50-paste'){pasteP50V43();return;}
       else if(act==='p50-paste-clip'){const area=dialog.querySelector('textarea[name="json"]');try{const t=await navigator.clipboard.readText();if(area&&t){area.value=t;notify('Besedilo prilepljeno.');}else notify('Odložišče je prazno.',true);}catch(e){notify('Telefon ne dovoli branja odložišča. Dolgo pritisni v polje in izberi Prilepi.',true);}return;}
       else if(act==='p50-lift'){editP50LiftV42(b.dataset.lift);return;}
-      else if(act==='p50-undo'){const id=b.dataset.lift;if(!await ask('Razveljavim zadnji napredek te vaje? 1RM, TM in naslednji trening se vrnejo na stanje pred zadnjim treningom.','Razveljavi'))return;const st=p50CloneV42();const e=p50UndoLastV42(st,id);p50SaveV42(st);showDay(cd);notify(`Razveljavljeno: ${e.label}.`);}
+      else if(act==='p50-undo'){const id=b.dataset.lift;if(!await ask('Razveljavim zadnji napredek te vaje? Faza, 1RM, TM in naslednji trening se vrnejo na stanje pred zadnjim treningom.','Razveljavi'))return;const st=p50CloneV42();const e=p50UndoLastV42(st,id);p50SaveV42(st);showDay(cd);notify(`Razveljavljeno: ${e.label}.`);}
       else if(act==='p50-remove'){const id=b.dataset.lift;if(!await ask('Odstranim to vajo iz Program +50? Povezava s treningom se odstrani, serije in zgodovina treningov ostanejo.','Odstrani'))return;guardProgram();const st=p50CloneV42();if(!st?.lifts[id])return;delete st.lifts[id];st.order=st.order.filter(x=>x!==id);const all=getDayLists();Object.values(all).forEach(rows=>(rows||[]).forEach(it=>{if(it&&it.p50&&it.p50.lift===id)delete it.p50;}));if(!saveDayLists(all))throw Error('Program ni shranjen.');p50SaveV42(st);afterProgram();notify('Vaja odstranjena iz Program +50.');}
       else if(act==='summary-history'){const date=b.dataset.summaryDate;closeSheet(false);state.page='Napredek';state.progress='Zgodovina';selectDate(date||dateKey(new Date()));}
       else if(act==='theme-set'){const id=uiThemeIdV41({uiTheme:b.dataset.theme});commitStorageBatch([[V6_KEYS.settings,JSON.stringify({...getV6Settings(),uiTheme:id})]]);notify('Barvna tema: '+UI_THEMES_V41.find(t=>t.id===id).name+'.');}

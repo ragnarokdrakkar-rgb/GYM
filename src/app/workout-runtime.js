@@ -1360,7 +1360,12 @@ async function transitionSessionV18(){
   if(!retryPendingStorageWrites()){toast('Trening še ni shranjen. Ponovi shranjevanje ali izvozi čakajoče podatke.','err');return false;}
   const end=new Date(),dur=Math.floor(sessionElapsedV2(end.getTime(),ctx)/1000),durMin=Math.max(0,Math.floor(dur/60)),record=buildImmutableSessionRecord(sessStart,end,durMin,ctx);
   const sessions=getSessions().filter(s=>s.id!==record.id);sessions.unshift(record);
-  try{commitStorageBatch(new Map([[LS.sessions,JSON.stringify(sessions)],[LS_SESS,null],['wt_session_draft_v6',null]]));}
+  try{
+    const updates=new Map([[LS_SESS,null],['wt_session_draft_v6',null]]);
+    if(typeof stageProgramV21==='function')stageProgramV21(record,updates);
+    updates.set(LS.sessions,JSON.stringify(sessions));
+    commitStorageBatch(updates);
+  }
   catch(error){toast(error.message,'err');return false;}
   clearInterval(stInt);stRun=false;if(dot)dot.classList.remove('on');
   document.getElementById('st-b').textContent='Začni trening';document.getElementById('st-b').classList.remove('active');document.getElementById('st-d').textContent='00:00:00';document.getElementById('st-s').textContent=`Zadnji: ${durMin}min · ${record.dayName}`;

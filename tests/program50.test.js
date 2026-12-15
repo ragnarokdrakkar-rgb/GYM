@@ -101,7 +101,10 @@ test('backups carry Program +50, a replace restore writes or clears it, and the 
   assert.match(shell,/rows:saved,pending,last,rest:restForEx\(item\.id,name,item\.r\|\|90\),p50:item\.p50&&!p50IsSkippedV45\(key\)\?p50PlanV42\(item\):null,p50Off:item\.p50&&p50IsSkippedV45\(key\)\?p50PlanV42\(item\):null\};/);
   assert.match(shell,/return row\.manual\?v:\{\.\.\.v,kg:'',reps:''\};/,'only a value the user planned by hand or typed now hides the prescription (not carried, not pre-filled)');
   assert.match(shell,/if\(el\.dataset\.field&&e\)\{const values=valuesForSetV42\(e\);draft\.set\(/,'typing one field never pulls a pre-filled value into the other');
-  assert.match(shell,/if\(rec\)\{const p50=applyP50AfterSessionV42\(rec\);render\(\);workoutSummaryV41\(rec,p50\);return;\}/);
+  assert.ok(shell.includes('const p50=rec.programChanges||[];render();workoutSummaryV41(rec,p50);'));
+  const runtime=read('src/app/workout-runtime.js');
+  const stage=runtime.indexOf('stageProgramV21(record,updates);');
+  assert.ok(stage>0&&runtime.indexOf('commitStorageBatch(updates)',stage)>stage,'program and session use the same commit');
 });
 
 test('1.8.1: a pasted Program +50 backup is accepted (BOM, spaces, text around it) and a cut-off copy gets a clear message',()=>{
@@ -136,7 +139,9 @@ test('1.8.3: "danes brez Program +50" — normal set count, no move at finish, r
   const r=c.p50ApplySessionV42({id:'s9',dayIdx:0,exercises:[{key:'c1w0d0e0',name:'Bench',rosterId:'r_bench',sets:[{kg:'60',reps:'10',done:true}]}]},lists);
   assert.equal(r.changes.length,1);assert.equal(r.changes[0].skipped,true);assert.match(r.changes[0].label,/Danes brez programa · program ostane/);
   assert.equal(r.state.lifts.bench.nextWorkoutId,'p50_w1','the lift does not move');assert.equal(r.state.log.length,0);
-  assert.match(shell,/const m=p50SkipMapV45\(\),keys=\(rec\.exercises\|\|\[\]\)\.map\(x=>x\.key\)\.filter\(k=>m\[k\]\);if\(keys\.length\)\{keys\.forEach\(k=>delete m\[k\]\);commitStorageBatch\(\[\[P50_SKIP_KEY,JSON\.stringify\(m\)\]\]\);\}/,'flags of a finished workout are cleared');
+  c.getDayLists=()=>lists;const staged=new Map();c.stageProgramV21({id:'s10',dayIdx:0,exercises:[{key:'c1w0d0e0',rosterId:'r_bench',sets:[{kg:60,reps:10,done:true}]}]},staged);
+  assert.equal(staged.get('wt_p50_skip_v1'),'{}','flags of a finished workout are cleared');
+  assert.equal(staged.has('wt_program50_v1'),false,'skips leave the program untouched');
 });
 
 test('1.8.3: load details like Program +50 — plates per side, belt, machine, warm-ups',()=>{
