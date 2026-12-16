@@ -11,9 +11,11 @@
 
 V **Program → Baza** izberi dvig. Ko je trening zaključen, je enaka bližnjica na voljo tudi v meniju s tremi pikami ob imenu vaje.
 
-- **Začni bazo zdaj** preskoči preostale treninge in predlaga prvo vadbo baze. Izberi **Potrdi bazo**. Izhodišče za izračun bremen je trenutni 1RM.
+- **Začni bazo zdaj** preskoči preostale treninge in predlaga prvo vadbo baze. Izberi **Potrdi bazo**. Pred potrditvijo preveri prikazano osnovo in predlog za prvo vadbo.
 - **Začni nov cikel** preskoči preostale vadbe baze. Preveri izračun in izberi **Potrdi nov cikel**. Prvi trening uporabi novi programski maksimum.
 - **Prekliči prehod** umakne predlog. Za povrnitev že shranjenega prehoda izberi **Razveljavi zadnji napredek** pri istem dvigu.
+
+Pri +50 lbs se upoštevajo opravljene delovne serije istega dviga v trenutnem ciklu. Če sta na različnih dnevih dve vaji povezani z istim dvigom, štejeta obe. Aplikacija izbere višjo vrednost med programskim 1RM in najtežjo dvignjeno težo. Ponovitev ne preračunava v oceno 1RM. Ogrevanje, negativne serije, izpuščeni in neuspešni poskusi ter vadbe baze ne štejejo. Za ročno izbiro pred prehodom odkljukaj **Uporabi višjo od obeh vrednosti** in vpiši želeni programski 1RM.
 
 Pri +50 lbs je odbitek za nov cikel 5 kg ali 7,5 kg. Ob prehodu v bazo se shrani takratni 1RM. Pri 100 kg in odbitku 7,5 kg je novi programski 1RM 92,5 kg. Za prvo serijo 1. treninga se od te osnove izračuna 77,5 % in rezultat zaokroži glede na opremo. Ob izbiri 2,5-kilogramskih korakov dobiš 72,5 kg.
 

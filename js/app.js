@@ -547,7 +547,14 @@ function p50NormalizeV42(raw){
   // Completed Program +50 workouts become read-only history of each lift.
   const history=(own?(Array.isArray(raw.history)?raw.history:[]):(Array.isArray(raw.sessions)?raw.sessions.filter(s=>s&&s.status==='complete'):[]))
     .filter(s=>s&&lifts[s.liftId||s.exerciseId]).slice(-3000).map(s=>({liftId:p50TextV42(s.liftId||s.exerciseId,80),at:p50NumV42(s.at??s.completedAt,0),workoutName:p50TextV42(s.workoutName,80),programName:p50TextV42(s.programName,80),outcome:p50TextV42(s.outcome,160),
-      sets:(Array.isArray(s.sets)?s.sets:[]).slice(0,50).filter(z=>z&&(z.done??true)).map(z=>({kg:Math.max(0,p50NumV42(z.kg??z.actualWeight??z.plannedWeight)),reps:Math.max(0,Math.round(p50NumV42(z.reps??z.actualReps))),type:types.includes(z.type)?z.type:'normal'}))}));
+      programId:p50TextV42(s.programId||'',80),
+      sets:(Array.isArray(s.sets)?s.sets:[]).slice(0,50).map((z,i)=>{
+        if(!z||z.done===false||z.warm||z.failed||z.type==='warmup'||z.type==='failed')return null;
+        const actual=z.actualWeight??z.kg;
+        return {kg:Math.max(0,p50NumV42(String(actual??z.plannedWeight??'').replace(',','.'))),reps:Math.max(0,Math.round(p50NumV42(z.actualReps??z.reps))),
+          planIndex:Number.isInteger(z.planIndex)&&z.planIndex>=0&&z.planIndex<50?z.planIndex:i,
+          plannedOnly:!!z.plannedOnly||actual==null||actual==='',drop:!!z.drop||z.type==='drop',type:types.includes(z.type)?z.type:'normal'};
+      }).filter(Boolean)}));
   const log=own&&Array.isArray(raw.log)?raw.log.slice(-3000).filter(e=>e&&lifts[e.liftId]).map(e=>({...e,liftId:String(e.liftId),sessionId:p50TextV42(e.sessionId,120),label:p50TextV42(e.label,160)})):[];
   // Earlier versions have no separate counter. Retain the completed ordinary cycles in the app log.
   const completed=new Map();
@@ -555,6 +562,7 @@ function p50NormalizeV42(raw){
   for(const lift of Object.values(lifts)){
     const b=normalizeBlockV21(lift.programId,own?src[lift.id]?.block:null,completed.get(lift.id)||0);
     if(b)lift.block=b;
+    recoverBaseV221(lift,{programs,history});
   }
   return {version:1,importedAt:own?raw.importedAt||null:new Date().toISOString(),programs,lifts,order:Object.keys(lifts),history,log};
 }
@@ -582,7 +590,8 @@ function normalizeBlockV21(id,raw={},past=0){
   const override=[70,72.5,75,77.5,80].includes(raw.override)?raw.override:null;
   const dropKg=id==='plus50'?([5,7.5].includes(raw.dropKg)?raw.dropKg:5):0;
   const peakRm=done!==null&&Number.isFinite(raw.peakRm)&&raw.peakRm>0&&raw.peakRm<=2000?raw.peakRm:null;
-  return {enabled,weeks,perWeek,cycles,done,override,dropKg,peakRm};
+  const useBest=raw.useBest!==false,peakChecked=done!==null&&raw.peakChecked===true;
+  return {enabled,weeks,perWeek,cycles,done,override,dropKg,peakRm,useBest,peakChecked};
 }
 function blockForV21(lift){return normalizeBlockV21(lift.programId,lift.block);}
 function baseWorkoutV21(lift){
@@ -594,22 +603,75 @@ function baseWorkoutV21(lift){
   const sets=Array.from({length:4},(_,i)=>({id:id+'_s'+(i+1),type:'normal',pct,reps:range}));
   return {base,index:b.done,total:b.weeks*b.perWeek,workout:{id,name:'Baza · '+(week+1)+'. teden',sets}};
 }
-// The last cycle's 1RM stays available through the whole base phase.
-// The new value is a programming reference. Personal bests and recorded sets never change.
-function cycleReferenceV22(lift){
-  const block=blockForV21(lift);
-  return block?.done!=null&&block.peakRm!=null?block.peakRm:lift.oneRm;
+// The last cycle's top completed working weight, across all roster rows linked to this lift.
+// A lift's history predates the app's local log when imported from Program +50.
+// Work backwards to the first workout or a wrap, ignoring base sessions and phase markers.
+function bestPlus50V221(lift,state,finishing=null){
+  if(lift?.programId!=='plus50'||!state?.programs?.plus50)return null;
+  const workouts=state.programs.plus50.workouts;
+  const inBase=lift.block?.done!=null;
+  let limit=inBase?workouts.length+1:workouts.findIndex(w=>w.id===lift.nextWorkoutId)+1;
+  let best=null,started=false;
+  function collect(sets,n){
+    const plan=workouts[n-1]?.sets;if(!plan)return;
+    sets.forEach((s,i)=>{
+      if(!s||s.done===false||s.warm||s.failed||s.plannedOnly||s.drop||['warmup','negative','failed','drop'].includes(s.type))return;
+      // v2.2 stored every logged set as normal, including eccentric-only slots.
+      const slot=Number.isInteger(s.planIndex)?s.planIndex:i;
+      if(plan[slot]?.type==='negative')return;
+      const kg=Number(String(s.kg??'').replace(',','.')),reps=Number(s.reps);
+      if(!(kg>0&&kg<=2000&&Number.isInteger(reps)&&reps>0&&reps<=1000))return;
+      if(!best||kg>best.kg)best={kg,reps,workout:n};
+    });
+  }
+  if(finishing&&!inBase)collect(finishing,limit);
+  if(limit<=1)return best;
+  const history=(state.history||[]).filter(h=>h.liftId===lift.id);
+  if(history.every(h=>h.at>0))history.sort((a,b)=>a.at-b.at);
+  for(let i=history.length-1;i>=0;i--){
+    const h=history[i],name=String(h.workoutName||'').trim();
+    if(/^Baza\b/i.test(name)){
+      if(inBase&&!started)continue;
+      break;
+    }
+    if(!h.sets?.length)continue;
+    if(h.programId?h.programId!=='plus50':h.programName&&!/(?:\+\s*50|plus\s*50|50\s*lbs)/i.test(h.programName))break;
+    const match=/^(?:trening|workout)\s*#?\s*(\d+)\b/i.exec(name);
+    const n=Number(match?.[1]);
+    if(!n||n>workouts.length||n>=limit)break;
+    started=true;collect(h.sets,n);limit=n;
+    if(n===1)break;
+  }
+  return best;
 }
-function restartPlanV22(lift,dropKg){
-  const before=cycleReferenceV22(lift);
+function cycleReferenceV22(lift,state=null,finishing=null){
+  const block=blockForV21(lift);
+  if(block?.done!=null&&block.peakRm!=null)return block.peakRm;
+  if(lift.programId!=='plus50'||block?.useBest===false)return lift.oneRm;
+  const best=bestPlus50V221(lift,state,finishing);
+  return Math.max(lift.oneRm,best?.kg||0);
+}
+// Repair a base that was started in 2.2 with a lower programmed 1RM, once on read.
+// Keep its position, TM, earlier sets, and a deliberately edited base load.
+function recoverBaseV221(lift,state){
+  const b=lift.block;
+  if(lift.programId!=='plus50'||b?.done==null||b.peakChecked)return;
+  const old=b.peakRm??lift.oneRm;
+  const best=b.useBest?bestPlus50V221(lift,state):null;
+  b.peakRm=Math.max(old,best?.kg||0);
+  if(lift.oneRm===old)lift.oneRm=b.peakRm;
+  b.peakChecked=true;
+}
+function restartPlanV22(lift,dropKg,state=null,finishing=null){
+  const before=cycleReferenceV22(lift,state,finishing);
   const drop=lift.programId==='plus50'&&[5,7.5].includes(dropKg)?dropKg:0;
   const after=Math.round((before-drop)*100)/100;
   const valid=after>0&&(lift.loadMode!=='barbell'||after>=lift.barWeight);
   return {before,drop,after:valid?after:before,valid:valid||drop===0};
 }
-function restartCycleV22(lift,b,result){
-  const change=restartPlanV22(lift,b.dropKg);
-  b.cycles=0;b.done=null;b.peakRm=null;
+function restartCycleV22(lift,b,result,state=null,finishing=null){
+  const change=restartPlanV22(lift,b.dropKg,state,finishing);
+  b.cycles=0;b.done=null;b.peakRm=null;b.peakChecked=false;b.useBest=true;
   if(lift.programId!=='plus50')return;
   result.oneRm=change.after;
   if(!change.valid){
@@ -630,7 +692,11 @@ function recordPhaseChangeV22(state,previous,lift){
   let label;
   if(startBase){
     if(!(lift.oneRm>0))throw Error('Za začetek baze potrebuješ veljaven 1RM.');
-    b.peakRm=lift.oneRm;
+    if(lift.programId==='plus50'){
+      const source={...previous,oneRm:lift.oneRm,block:{...before,useBest:b.useBest}};
+      lift.oneRm=cycleReferenceV22(source,state);
+    }
+    b.peakRm=lift.oneRm;b.peakChecked=true;
     label='Prehod v bazo · 1RM '+String(lift.oneRm).replace('.',',')+' kg';
   }else{
     const reference={...previous,barWeight:lift.barWeight,loadMode:lift.loadMode};
@@ -651,7 +717,7 @@ function recordPhaseChangeV22(state,previous,lift){
   return label;
 }
 
-function advanceBlockV21(lift,program,result){
+function advanceBlockV21(lift,program,result,state=null,finishing=null){
   const b=blockForV21(lift);if(!b)return;
   if(b.done!==null){
     const total=b.perWeek*b.weeks;
@@ -665,12 +731,16 @@ function advanceBlockV21(lift,program,result){
     if(program.id==='w531')b.cycles++;
     if(program.id==='plus50'||b.cycles===3){
       if(b.enabled){
-        b.done=0;b.peakRm=result.oneRm;
+        if(program.id==='plus50'){
+          result.oneRm=cycleReferenceV22(lift,state,finishing);
+          result.label='Osnova za bazo '+String(result.oneRm).replace('.',',')+' kg';
+        }
+        b.done=0;b.peakRm=result.oneRm;b.peakChecked=true;
         const word=b.weeks===1?'teden':b.weeks===2?'tedna':b.weeks<=4?'tedni':'tednov';
         result.label+=(program.id==='w531'?' · 3/3 cikli':'')+' · '+b.weeks+' '+word+' baze';
       }else{
         result.label=program.id==='plus50'?'Nov cikel brez baze':result.label+' · baza izklopljena';
-        restartCycleV22(lift,b,result);
+        restartCycleV22(lift,b,result,state,finishing);
       }
     }else result.label+=' · opravljenih '+b.cycles+'/3 ciklov';
   }
@@ -752,7 +822,7 @@ function p50ApplySessionV42(record,dayLists=getDayLists(),plates=(typeof getGym=
   const roster=(dayLists&&dayLists[record.dayIdx])||[],changes=[],seen=new Set();
   for(const ex of record.exercises){
     const item=roster.find(it=>it&&it.id&&it.id===ex.rosterId);const lift=p50LiftOfV42(item,state);if(!lift||seen.has(lift.id))continue;
-    const done=(ex.sets||[]).filter(s=>s&&s.done&&!s.warm&&s.type!=='warmup');if(!done.length)continue;
+    const done=(ex.sets||[]).filter(s=>s&&s.done&&!s.warm&&!s.failed&&s.type!=='failed'&&s.type!=='warmup');if(!done.length)continue;
     if(typeof p50IsSkippedV45==='function'&&p50IsSkippedV45(ex.key)){const w=p50WorkoutV42(lift,state);changes.push({name:ex.name,lift:lift.name,from:`${w.workout.name} (${w.index+1}/${w.total})`,to:w.workout.name,label:'Danes brez programa · program ostane',skipped:true});continue;}
     if((state.log||[]).some(e=>e.sessionId===record.id&&e.liftId===lift.id))continue;
     seen.add(lift.id);
@@ -769,7 +839,12 @@ function p50ApplySessionV42(record,dayLists=getDayLists(),plates=(typeof getGym=
     const before=blockForV21(lift);
     const r=base?{oneRm:lift.oneRm,trainingMax:lift.trainingMax,label:'',amrap:[],cycleCompleted:false}:p50ProgressionV42(lift,program,index,rows,state,plates);
     const entry={at:Date.now(),sessionId:record.id,liftId:lift.id,programId:program.id,workoutId:workout.id,workoutIndex:index,oneRmBefore:lift.oneRm,tmBefore:lift.trainingMax,amrap:r.amrap,cycleCompleted:r.cycleCompleted,blockBefore:before,nextBefore:lift.nextWorkoutId};
-    advanceBlockV21(lift,program,r);
+    const actual=(ex.sets||[]).filter(s=>s&&!s.warm&&s.type!=='warmup').map((s,planIndex)=>({
+      planIndex,kg:p50NumV42(String(s.kg??'').replace(',','.')),reps:Math.round(p50NumV42(s.reps)),
+      done:!!s.done,failed:!!s.failed||s.type==='failed',drop:!!s.drop||s.type==='drop',
+      type:s.type==='negative'?'negative':workout.sets[planIndex]?.type||'normal'
+    })).filter(s=>s.done&&!s.failed);
+    advanceBlockV21(lift,program,r,state,actual);
     entry.oneRmAfter=r.oneRm;entry.tmAfter=r.trainingMax;
     lift.oneRm=r.oneRm;lift.trainingMax=r.trainingMax;
     lift.nextWorkoutId=program.workouts[base?0:(index+1)%program.workouts.length].id;
@@ -778,7 +853,7 @@ function p50ApplySessionV42(record,dayLists=getDayLists(),plates=(typeof getGym=
     entry.blockAfter=blockForV21(lift);
     state.log=(state.log||[]).concat(entry).slice(-3000);
     const phase=base?`Baza · ${index+1}/${total}`:program.id==='w531'?`Cikel ${before.cycles+1} · ${workout.name}`:workout.name;
-    state.history=(state.history||[]).concat({liftId:lift.id,at:entry.at,workoutName:phase,programName:program.name,outcome:r.label,sets:done.map(s=>({kg:p50NumV42(s.kg),reps:Math.round(p50NumV42(s.reps)),type:'normal'}))}).slice(-3000);
+    state.history=(state.history||[]).concat({liftId:lift.id,at:entry.at,workoutName:phase,programId:program.id,programName:program.name,outcome:r.label,sets:actual}).slice(-3000);
     if(r.oneRm!==entry.oneRmBefore||r.trainingMax!==entry.tmBefore)lift.maxLog=(lift.maxLog||[]).concat({at:entry.at,oneRm:r.oneRm,trainingMax:r.trainingMax,note:r.label}).slice(-500);
     changes.push({name:ex.name,lift:lift.name,from,to:upcoming.workout.name+(upcoming.base?` (${upcoming.index+1}/${upcoming.total})`:''),label:r.label,oneRmBefore:entry.oneRmBefore,oneRmAfter:r.oneRm});
   }

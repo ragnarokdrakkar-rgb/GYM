@@ -310,3 +310,10 @@
 #cg-app .wt-drop span{display:grid;place-items:center;min-height:41px;border-radius:10px;color:var(--cg-muted);background:var(--cg-panel);border:1px solid var(--cg-line2);font-size:14px;font-weight:650}
 #cg-app .wt-drop input:checked+span{color:var(--cg-accent);border-color:var(--cg-accent);background:var(--tint)}
 #cg-app .wt-drop input:focus-visible+span{outline:2px solid var(--cg-accent);outline-offset:2px}
+
+/* Make the source of the next cycle's reference visible before confirmation. */
+#cg-app .wt-best{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;padding-top:10px;border-top:1px solid var(--edge);margin-top:11px;font-size:12px;color:var(--cg-muted)}
+#cg-app .wt-best strong{font-size:15px;letter-spacing:-.02em;color:var(--cg-accent);font-variant-numeric:tabular-nums}
+#cg-app .wt-phase-tools .wt-peak-choice{font-size:12px;min-height:36px;margin:4px 0;justify-content:flex-start;display:flex;gap:9px;align-items:center;line-height:1.35;color:var(--cg-text)}
+#cg-app .wt-peak-choice input[type="checkbox"]{accent-color:var(--cg-accent);width:18px;height:18px;margin:0;padding:0;min-height:0;flex:none}
+#cg-app .wt-phase-tools .wt-basis{font-size:12.5px;line-height:1.45;color:var(--cg-text);font-weight:550}

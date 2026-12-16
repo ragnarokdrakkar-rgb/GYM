@@ -933,7 +933,7 @@ if(typeof document!=='undefined'&&document.documentElement.dataset.ui==='compact
   }
   function blockGuideV21(){
     return `<details class="wt-guide"><summary>Kako deluje baza?</summary>
-      <p><b>+50 lbs</b> · Po 14. treningu privzeto sledijo 4 tedni po 4 × 8–10. Novi cikel se začne pri 1RM prejšnjega cikla, znižanem za 5 ali 7,5 kg. Osebni rekord se ohrani.</p>
+      <p><b>+50 lbs</b> · Po 14. treningu privzeto sledijo 4 tedni po 4 × 8–10. Aplikacija za bazo privzeto vzame višjo vrednost med programskim 1RM in najtežjim opravljenim dvigom tega cikla. Za nov cikel od te osnove odšteje 5 ali 7,5 kg. Osebni rekord se ohrani.</p>
       <p><b>5/3/1</b> · Po treh štiritedenskih ciklih je četrti cikel privzeto dvotedenska baza s 4 × 6–8. Nato se začne prvi cikel z zadnjim TM.</p>
       <p>Trajanje in pogostost lahko prilagodiš pri vsakem dvigu ali bazo izklopiš. Štejejo končane vadbe istega dviga. Dve vadbi na teden pomenita osem vadb v štirih tednih. Med bazo se maksimuma ne spreminjata.</p>
       <p>Cilj je 70–80 % vpisanega 1RM. Po težkem bloku začni na spodnji meji in ohrani 2–3 ponovitve v rezervi. Če si še utrujen, najprej zmanjšaj obseg.</p>
@@ -944,7 +944,10 @@ if(typeof document!=='undefined'&&document.documentElement.dataset.ui==='compact
     const label=ending?'Začni nov cikel':'Začni bazo zdaj';
     if(!same&&programId!=='plus50')return '';
     const progress=ending?'Baza · opravljeno '+b.done+'/'+(b.weeks*b.perWeek):'Naslednji trening';
-    const drop=programId==='plus50'?`<fieldset class="wt-drop"><legend>Odbitek za nov cikel</legend>
+    const best=same&&programId==='plus50'?bestPlus50V221(lift,p50GetV42()):null;
+    const source=best?`<div class="wt-best"><span>Najvišji dvig · trening ${best.workout}</span><strong>${fmt(best.kg)} kg × ${best.reps}</strong></div>
+      ${ending?'':`<label class="cg-checkline wt-peak-choice"><input type="checkbox" name="useBest" ${b.useBest?'checked':''}> Uporabi višjo od obeh vrednosti</label>`}`:'';
+    const drop=programId==='plus50'?`${source}<p class="wt-basis" data-peak-basis></p><fieldset class="wt-drop"><legend>Odbitek za nov cikel</legend>
       ${[5,7.5].map(v=>`<label><input type="radio" name="restartDrop" value="${v}" ${b.dropKg===v?'checked':''}><span>−${fmt(v)} kg</span></label>`).join('')}
       </fieldset><p class="wt-after" data-restart-preview aria-live="polite"></p>`:'';
     return `<section class="wt-phase-tools" data-phase-tools>
@@ -978,9 +981,17 @@ if(typeof document!=='undefined'&&document.documentElement.dataset.ui==='compact
     const preview=area.querySelector('[data-restart-preview]');
     if(!preview)return;
     const rm=Number(fields.namedItem('oneRm').value);
-    const ref={...lift,programId,oneRm:wasBase?lift.oneRm:rm,block:wasBase?lift.block:null,loadMode:fields.namedItem('load').value,barWeight:Number(fields.namedItem('bar').value)};
-    const change=restartPlanV22(ref,Number(fields.namedItem('restartDrop').value));
-    preview.textContent=change.valid?`1RM ob novem ciklu · ${fmt(change.before)} → ${fmt(change.after)} kg`:'Za ta odbitek je 1RM prenizek.';
+    const useBest=fields.namedItem('useBest')?.checked??source?.useBest??true;
+    const ref={...lift,programId,oneRm:wasBase?lift.oneRm:rm,block:wasBase?lift.block:{useBest},loadMode:fields.namedItem('load').value,barWeight:Number(fields.namedItem('bar').value)};
+    const change=restartPlanV22(ref,Number(fields.namedItem('restartDrop').value),source?p50GetV42():null);
+    const basis=area.querySelector('[data-peak-basis]');
+    const pos=base?Number(fields.namedItem('blockNext')?.value)||0:0;
+    const week=Math.floor(pos/(Number(fields.namedItem('blockFreq')?.value)||1));
+    const steps=baseSpecV21(programId).pct;
+    const pct=Number(fields.namedItem('blockPct')?.value)||steps[Math.min(week,steps.length-1)];
+    const kg=change.before>0&&change.before<=2000&&ref.barWeight>=0&&ref.barWeight<=100?baseWeightV21({...ref,oneRm:change.before},pct,getGym().plates):null;
+    basis.textContent=fields.namedItem('blockEnabled')?.checked&&!wasBase?'Osnova za bazo · '+fmt(change.before)+' kg'+(kg==null?'':'  ·  '+fmt(pct)+' % ≈ '+fmt(kg)+' kg'):'';
+    preview.textContent=change.valid?`1RM novega cikla · ${fmt(change.before)} → ${fmt(change.after)} kg`:'Za ta odbitek je 1RM prenizek.';
     preview.classList.toggle('cg-danger',!change.valid);
   }
   function selectPhaseV22(form,lift){
@@ -1044,10 +1055,9 @@ if(typeof document!=='undefined'&&document.documentElement.dataset.ui==='compact
       form.querySelector('[data-base-position]').hidden=!base;
       const duration=fields.namedItem('blockWeeks'),weeks=Number(duration.value);
       duration.required=enabled;
-      previewPhaseV22(form,lift);
       if(!enabled&&!duration.validity.valid)duration.value=duration.defaultValue;
       if(!enabled||!Number.isInteger(weeks)||weeks<1||weeks>52){
-        hint.textContent='Izberi od 1 do 52 tednov.';return;
+        previewPhaseV22(form,lift);hint.textContent='Izberi od 1 do 52 tednov.';return;
       }
       const freq=Number(fields.namedItem('blockFreq').value),count=freq*weeks;
       const position=fields.namedItem('blockNext'),pct=fields.namedItem('blockPct').value;
@@ -1056,6 +1066,7 @@ if(typeof document!=='undefined'&&document.documentElement.dataset.ui==='compact
         position.replaceChildren(...Array.from({length:count},(_,i)=>new Option((i+1)+' / '+count+' · '+(1+Math.floor(i/freq))+'. teden',String(i))));
         position.value=String(index);position.dataset.freq=String(freq);
       }
+      previewPhaseV22(form,lift);
       const spec=baseSpecV21(fields.namedItem('program').value);
       const schedule=spec.pct.slice(0,weeks).map(fmt).join(' → ')+(weeks>spec.pct.length?' → … 75':'');
       const word={1:'vadba',2:'vadbi',3:'vadbe',4:'vadbe'}[count%100]||'vadb';
@@ -1080,6 +1091,7 @@ if(typeof document!=='undefined'&&document.documentElement.dataset.ui==='compact
   }
   function saveBlockEditorV21(x,program,data){
     const old=x.programId===program.id?blockForV21(x):null;
+    const hadBest=old&&bestPlus50V221(x,p50GetV42());
     x.programId=program.id;
     x.nextWorkoutId=program.workouts.find(w=>w.id===data.get('next'))?.id||program.workouts[0].id;
     const spec=baseSpecV21(x.programId);
@@ -1091,8 +1103,10 @@ if(typeof document!=='undefined'&&document.documentElement.dataset.ui==='compact
     const done=stage==='base'?Number(data.get('blockNext')):null;
     const cycles=stage==='base'?3:Number(stage);
     const dropKg=Number(data.get('restartDrop'));
+    const useBest=old?.done!=null?old.useBest:(data.has('useBest')||!hadBest);
+    const peakChecked=done!=null&&old?.peakChecked===true;
     const peakRm=done===null?null:old?.done!=null?(old.peakRm??x.oneRm):x.oneRm;
-    x.block=normalizeBlockV21(x.programId,{enabled,weeks,perWeek,cycles,done,override:Number(data.get('blockPct')),dropKg,peakRm});
+    x.block=normalizeBlockV21(x.programId,{enabled,weeks,perWeek,cycles,done,override:Number(data.get('blockPct')),dropKg,peakRm,useBest,peakChecked});
     if(done!==null)x.nextWorkoutId=program.workouts[0].id;
     if(enabled&&!(x.oneRm>0))throw Error('Za izračun baze vpiši svoj 1RM.');
     if(x.programId==='w531'&&!(x.trainingMax>0))throw Error('Vpiši tudi trening maksimum (TM).');
@@ -1157,7 +1171,7 @@ if(typeof document!=='undefined'&&document.documentElement.dataset.ui==='compact
     const cur=p50WorkoutV42(l,st),progs=Object.values(st.programs),hist=(st.history||[]).filter(h=>h.liftId===id).slice(-6).reverse(),canUndo=(st.log||[]).some(e=>e.liftId===id);
     const sel=(name,items,val)=>`<select name="${name}">${items.map(([v,t])=>`<option value="${esc(v)}" ${String(val)===String(v)?'selected':''}>${esc(t)}</option>`).join('')}</select>`;
     const histHtml=hist.length?`<div class="cg-section-label"><span>Zadnji treningi</span></div>${hist.map(h=>`<p class="cg-p50-hist"><b>${esc(new Date(h.at).toLocaleDateString('sl-SI'))}</b> ${esc(h.workoutName)}${h.sets.length?' · '+h.sets.map(z=>fmt(z.kg)+'×'+z.reps).join(', '):''}${h.outcome?` <small>${esc(h.outcome)}</small>`:''}</p>`).join('')}`:'';
-    sheet(l.name,`<div class="cg-two-fields"><label>1RM (kg)<input name="oneRm" type="number" min="0" max="2000" step="0.5" value="${l.oneRm}" required></label><label>Training max (kg)<input name="tm" type="number" min="0" max="2000" step="0.5" value="${l.trainingMax}" required></label></div><label>Program${sel('program',progs.map(p=>[p.id,p.name]),l.programId)}</label><div data-base-fields>${blockFieldsV21(l,l.programId,sel)}</div><label>Naslednji trening${sel('next',cur.program.workouts.map((w,i)=>[w.id,`${i+1}. ${w.name}`]),l.nextWorkoutId)}</label><div class="cg-two-fields"><label>Korak napredka (kg)<input name="inc" type="number" min="0.25" max="50" step="0.25" value="${l.increment}" required></label><label>Teža droga (kg)<input name="bar" type="number" min="0" max="100" step="0.5" value="${l.barWeight}"></label></div><div class="cg-two-fields"><label>Vrsta${sel('load',[['barbell','Drog'],['bodyweight','Lastna teža + pas'],['machine','Naprava']],l.loadMode)}</label><label>Del telesa${sel('cat',[['upper','Zgornji'],['lower','Spodnji']],l.category)}</label></div><p class="cg-footnote">Povezana s treningi: ${esc(p50LinksV42(id).join(', ')||'ni povezana')}. Nastavitve veljajo za vse povezane dni.</p>${p50LinkSelectV44(id)}${histHtml}<div class="cg-two-fields cg-exercise-actions">${button('p50-undo','Razveljavi zadnji napredek','cg-quiet',`data-lift="${esc(id)}" ${canUndo?'':'disabled'}`)}${button('p50-remove','Odstrani iz Program +50','cg-quiet cg-danger-btn',`data-lift="${esc(id)}"`)}</div>`,data=>{
+    sheet(l.name,`<div class="cg-two-fields"><label>Programski 1RM (kg)<input name="oneRm" type="number" min="0" max="2000" step="0.5" value="${l.oneRm}" required></label><label>Training max (kg)<input name="tm" type="number" min="0" max="2000" step="0.5" value="${l.trainingMax}" required></label></div><label>Program${sel('program',progs.map(p=>[p.id,p.name]),l.programId)}</label><div data-base-fields>${blockFieldsV21(l,l.programId,sel)}</div><label>Naslednji trening${sel('next',cur.program.workouts.map((w,i)=>[w.id,`${i+1}. ${w.name}`]),l.nextWorkoutId)}</label><div class="cg-two-fields"><label>Korak napredka (kg)<input name="inc" type="number" min="0.25" max="50" step="0.25" value="${l.increment}" required></label><label>Teža droga (kg)<input name="bar" type="number" min="0" max="100" step="0.5" value="${l.barWeight}"></label></div><div class="cg-two-fields"><label>Vrsta${sel('load',[['barbell','Drog'],['bodyweight','Lastna teža + pas'],['machine','Naprava']],l.loadMode)}</label><label>Del telesa${sel('cat',[['upper','Zgornji'],['lower','Spodnji']],l.category)}</label></div><p class="cg-footnote">Povezana s treningi: ${esc(p50LinksV42(id).join(', ')||'ni povezana')}. Nastavitve veljajo za vse povezane dni.</p>${p50LinkSelectV44(id)}${histHtml}<div class="cg-two-fields cg-exercise-actions">${button('p50-undo','Razveljavi zadnji napredek','cg-quiet',`data-lift="${esc(id)}" ${canUndo?'':'disabled'}`)}${button('p50-remove','Odstrani iz Program +50','cg-quiet cg-danger-btn',`data-lift="${esc(id)}"`)}</div>`,data=>{
       const next=p50CloneV42(),x=next?.lifts[id];if(!x)throw Error('Vaje ni več v Program +50.');
       if(JSON.stringify(x)!==JSON.stringify(l))throw Error('Dvig se je medtem spremenil. Ponovno odpri nastavitve.');
       const num=(k,min,max)=>{const v=Number(data.get(k));if(!Number.isFinite(v)||v<min||v>max)throw Error('Preveri vrednost: '+k);return v;};

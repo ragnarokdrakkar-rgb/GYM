@@ -1,14 +1,18 @@
-# Workout Tracker 2.2.0
+# Workout Tracker 2.2.1
 
 Android aplikacija in lokalno delujoči spletni vmesnik za zapisovanje treningov.
 
 ## Posodobitev na telefonu
 
 1. V nastavitvah odpri **Varnostna kopija** in shrani kopijo JSON zunaj aplikacije.
-2. Prenesi [APK izdaje 2.2.0](https://github.com/ragnarokdrakkar-rgb/GYM/releases/download/v2.2.0/Workout-Tracker-v2.2.0.apk) ali odpri [zadnjo izdajo](https://github.com/ragnarokdrakkar-rgb/GYM/releases/latest).
+2. Prenesi [APK izdaje 2.2.1](https://github.com/ragnarokdrakkar-rgb/GYM/releases/download/v2.2.1/Workout-Tracker-v2.2.1.apk) ali odpri [zadnjo izdajo](https://github.com/ragnarokdrakkar-rgb/GYM/releases/latest).
 3. Odpri APK in izberi **Posodobi**. Stare aplikacije ne odstranjuj in ne briši njenih podatkov.
 
-Paket ostaja `com.kemal.workouttracker`. Izdaja 2.2.0 ima versionCode 93. APK je podpisan z obstoječim ključem. Ključ in njegove nastavitve niso del repozitorija.
+Paket ostaja `com.kemal.workouttracker`. Izdaja 2.2.1 ima versionCode 94. APK je podpisan z obstoječim ključem. Ključ in njegove nastavitve niso del repozitorija.
+
+## Novo v 2.2.1
+
+Pri +50 lbs aplikacija za bazo in naslednji cikel primerja programski 1RM z najtežjim uspešnim dvigom tekočega cikla. V **Program → Baza** lahko preveriš, katera serija je določila osnovo.
 
 ## Novo v 2.2.0
 
